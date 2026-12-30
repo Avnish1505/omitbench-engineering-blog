@@ -6,548 +6,71 @@
 <title>The detector that lost: building OmitBench</title>
 <meta name="description" content="A benchmark for silent omissions in AI-agent code patches, and the measurements that didn't flatter it.">
 <meta name="author" content="Avnish Singh">
-<meta name="theme-color" content="#F3F4F7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0E1014" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F2F7F6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#05161B" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="article">
 <meta property="og:title" content="The detector that lost: building OmitBench">
 <meta property="og:description" content="My deterministic detector lost to an LLM judge, and removing one assumption drove it to MCC −0.935. Both numbers are the headline.">
 <meta property="og:url" content="https://avnish1505.github.io/omitbench-engineering-blog/">
-<meta property="og:image" content="https://avnish1505.github.io/omitbench-engineering-blog/assets/og-missing-line.png">
+<meta property="og:image" content="https://avnish1505.github.io/omitbench-engineering-blog/assets/og-glass.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://avnish1505.github.io/omitbench-engineering-blog/assets/og-missing-line.png">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='1.5' y='1.5' width='21' height='21' rx='6' fill='%232C47D4'/%3E%3Cpath d='M7.5 15.5L12 8l4.5 7.5' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=Martian+Mono:wdth,wght@75..112.5,400..600&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400&display=swap" rel="stylesheet">
+<meta name="twitter:image" content="https://avnish1505.github.io/omitbench-engineering-blog/assets/og-glass.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='12' fill='%2316B9CA'/%3E%3Cpath d='M17.82 10.5A6 6 0 1 0 17.82 13.5' fill='none' stroke='%230A1F26' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="preload" href="assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
 <script>try{var t=localStorage.getItem('ob-theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
-<style>
-/* Layout: one left-aligned reading column beside a diff-style gutter that names each section's kind; figures break out to the right. */
-:root{
-  --paper:#F3F4F7;      /* page ground, cool grey biased toward the accent */
-  --sheet:#FFFFFF;      /* figure and panel surfaces */
-  --ink:#14161C;
-  --ink-2:#3A3F4B;
-  --mute:#5D6474;
-  --faint:#868D9D;
-  --rule:#D8DBE3;
-  --rule-2:#E8EAF0;
-  --pencil:#2C47D4;     /* the editor's blue pencil: the only accent, marks what's missing */
-  --pencil-soft:#E3E8FC;
-  --pencil-text:#2139B2;
-  --del:#B4233A;  --del-soft:#FBE3E6;
-  --add:#16714A;  --add-soft:#DCF2E5;
-  --warn:#94600A; --warn-soft:#FAEFD7;
-  --judge:#9AA1B2;      /* LLM judges and grep in charts */
-  --base:#D2D6DF;       /* degenerate baselines */
-  --shadow:rgba(16,22,48,.28);
-  /* the hero banner stays dark in both themes */
-  --h-bg:#0E1014;--h-sheet:#161920;--h-ink:#E9EBF1;--h-ink2:#C2C7D2;--h-mute:#8E95A5;--h-faint:#5E6575;--h-rule:#2B2F39;
-  --h-pencil:#8FA1FF;--h-add:#5DD59A;--h-add-soft:#12301F;--h-addn:#3E8F66;--h-del:#FF8494;--h-del-soft:#3A1920;
-  --serif:"Newsreader",Charter,Georgia,"Times New Roman",serif;
-  --ui:"Hanken Grotesk","Helvetica Neue",Arial,sans-serif;
-  --mono:"Martian Mono",ui-monospace,Menlo,Consolas,monospace;
-  color-scheme:light;
-}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --paper:#0E1014;--sheet:#161920;--ink:#E9EBF1;--ink-2:#C2C7D2;--mute:#9BA2B1;--faint:#6F7687;--rule:#2B2F39;--rule-2:#21252D;
-  --pencil:#8FA1FF;--pencil-soft:#1D2343;--pencil-text:#B0BDFF;
-  --del:#FF8494;--del-soft:#3A1920;--add:#5DD59A;--add-soft:#12301F;--warn:#F0B24C;--warn-soft:#33270F;
-  --judge:#6B7386;--base:#363B47;--shadow:rgba(0,0,0,.55);color-scheme:dark}}
-:root[data-theme="dark"]{
-  --paper:#0E1014;--sheet:#161920;--ink:#E9EBF1;--ink-2:#C2C7D2;--mute:#9BA2B1;--faint:#6F7687;--rule:#2B2F39;--rule-2:#21252D;
-  --pencil:#8FA1FF;--pencil-soft:#1D2343;--pencil-text:#B0BDFF;
-  --del:#FF8494;--del-soft:#3A1920;--add:#5DD59A;--add-soft:#12301F;--warn:#F0B24C;--warn-soft:#33270F;
-  --judge:#6B7386;--base:#363B47;--shadow:rgba(0,0,0,.55);color-scheme:dark}
-
-*{box-sizing:border-box}
-[hidden]{display:none!important}
-html{scroll-behavior:smooth;scroll-padding-top:5rem;-webkit-text-size-adjust:100%}
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
-body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--serif);font-size:1.1875rem;line-height:1.68;font-optical-sizing:auto;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
-::selection{background:var(--pencil-soft)}
-a{color:var(--pencil-text);text-decoration-thickness:1px;text-underline-offset:.18em}
-a:hover{color:var(--ink)}
-:focus-visible{outline:2px solid var(--pencil);outline-offset:3px;border-radius:4px}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-code{font-family:var(--mono);font-stretch:87.5%;font-size:.74em;background:var(--rule-2);padding:.1em .34em;border-radius:4px}
-.wrap{max-width:74rem;margin:0 auto;padding-inline:clamp(1rem,4vw,2.5rem)}
-
-/* top bar */
-.topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:40;background:color-mix(in srgb,var(--paper) 86%,transparent);backdrop-filter:saturate(1.2) blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--rule)}
-.bar-in{position:relative;display:flex;align-items:center;gap:.9rem;height:3.25rem;font-family:var(--ui);font-size:.9rem;line-height:1.2}
-.brand{display:flex;align-items:center;gap:.55rem;color:var(--ink);text-decoration:none;font-weight:700;white-space:nowrap}
-.brand span{font-weight:400;color:var(--mute)}
-.brand svg{width:22px;height:22px;flex:none}
-.mk-bg{fill:var(--pencil)}.mk-c{stroke:var(--sheet)}
-.now{flex:1;min-width:0;padding-left:.9rem;margin-left:.1rem;border-left:1px solid var(--rule);color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.now:empty{border-left-color:transparent}
-.now b{color:var(--pencil-text);font-weight:600;margin-right:.45rem}
-.bar-btn{font:inherit;font-size:.86rem;color:var(--ink);background:var(--sheet);border:1px solid var(--rule);border-radius:8px;padding:.36rem .7rem;cursor:pointer;text-decoration:none;white-space:nowrap;display:inline-flex;align-items:center;gap:.4rem}
-.bar-btn:hover{border-color:var(--ink);color:var(--ink)}
-.bar-btn svg{width:15px;height:15px;flex:none}
-.icon-btn{padding:.36rem .45rem}
-.prog{position:absolute;left:0;right:0;bottom:-1px;height:2px;transform-origin:left;transform:scaleX(0);background:var(--pencil)}
-@media (max-width:760px){.now{display:none}.brand{flex:1}.brand span,.gh-txt{display:none}}
-
-.index{position:absolute;top:calc(100% + .5rem);right:0;width:min(25rem,calc(100vw - 2rem));max-height:min(72vh,38rem);overflow:auto;background:var(--sheet);border:1px solid var(--rule);border-radius:12px;box-shadow:0 22px 48px -20px var(--shadow);padding:.4rem}
-.index ol{list-style:none;margin:0;padding:0}
-.index a{display:grid;grid-template-columns:6rem minmax(0,1fr);gap:.8rem;padding:.5rem .65rem;border-radius:8px;color:var(--ink);text-decoration:none;font-size:.92rem;line-height:1.35}
-.index a span{color:var(--faint);font-size:.82rem;padding-top:.06rem}
-.index a:hover{background:var(--rule-2)}
-.index a[aria-current="true"]{background:var(--pencil-soft)}
-.index a[aria-current="true"] span{color:var(--pencil-text)}
-
-/* hero: the social banner, built live. One missing line, marked with the blue pencil. */
-.hero{padding-block:clamp(1rem,3vw,2rem) clamp(.5rem,2vw,1rem)}
-.banner{position:relative;overflow:hidden;border-radius:20px;color:var(--h-ink);box-shadow:0 0 0 1px var(--rule);
-  background:radial-gradient(560px 440px at 76% 52%,rgba(143,161,255,.16),transparent 70%),radial-gradient(1px 1px at 1px 1px,rgba(255,255,255,.07) 1px,transparent 0) 0 0/24px 24px,var(--h-bg);
-  display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:clamp(1.5rem,3.5vw,3rem);align-items:center;padding:clamp(2rem,5vw,4.25rem) clamp(1.25rem,5vw,4.5rem)}
-.hero-text{min-width:0}
-.hunk{display:inline-block;max-width:100%;font-family:var(--mono);font-stretch:87.5%;font-size:.72rem;line-height:1.5;color:var(--h-pencil);background:rgba(143,161,255,.13);padding:.32rem .7rem;border-radius:6px;margin:0 0 1.4rem}
-.banner h1{margin:0;font-family:var(--serif);font-weight:500;font-size:clamp(2.6rem,5.2vw,4.4rem);line-height:.98;letter-spacing:-.02em;text-wrap:balance}
-.hero-lede{max-width:30rem;font-size:clamp(1.08rem,1.7vw,1.3rem);line-height:1.5;color:var(--h-ink2);margin:1.5rem 0 0}
-.meta{display:flex;flex-wrap:wrap;gap:.35rem 1.4rem;margin:1.5rem 0 0;font-family:var(--ui);font-size:.88rem;color:var(--h-mute)}
-.meta span:first-child{color:var(--h-ink);font-weight:600}
-.stage{perspective:1300px;min-width:0;padding-left:3.4rem}
-.card{position:relative;background:var(--h-sheet);border:1px solid var(--h-rule);border-radius:16px;transform-origin:left center;
-  transform:rotateY(calc(-16deg + var(--ry,0deg))) rotateX(calc(6deg + var(--rx,0deg))) rotateZ(-1.5deg);
-  box-shadow:0 40px 80px -30px rgba(0,0,0,.8);transition:transform .5s cubic-bezier(.3,.7,.2,1)}
-.card .hd{display:flex;justify-content:space-between;gap:1rem;padding:.8rem 1.15rem;border-bottom:1px solid var(--h-rule);font-family:var(--mono);font-stretch:87.5%;font-size:.72rem;color:var(--h-mute);white-space:nowrap}
-.card .hd b{color:var(--h-add);font-weight:500}
-.card .code{padding:.5rem 0 .85rem;font-family:var(--mono);font-stretch:87.5%;font-size:clamp(.66rem,1.1vw,.82rem);line-height:2.1;color:var(--h-ink2)}
-.card .l{position:relative;display:grid;grid-template-columns:2.7rem minmax(0,1fr);white-space:pre}
-.card .t{overflow:hidden;text-overflow:ellipsis}
-.card .n{color:var(--h-faint);text-align:right;padding-right:.85rem}
-.card .a{background:var(--h-add-soft);color:var(--h-ink)}
-.card .a .n{color:var(--h-addn)}
-.card .gap{color:var(--h-del);background:repeating-linear-gradient(135deg,var(--h-del-soft) 0 7px,transparent 7px 14px);box-shadow:inset 0 1px 0 rgba(255,132,148,.35),inset 0 -1px 0 rgba(255,132,148,.35)}
-.card .gap .n{color:var(--h-del)}
-.card .mute{color:var(--h-faint)}
-.caret{position:absolute;left:-3.5rem;top:-.7rem;width:3.3rem;height:3.3rem}
-.caret path{fill:none;stroke:var(--h-pencil);stroke-width:6;stroke-linecap:round;stroke-linejoin:round}
-.note{position:absolute;right:-1.4rem;top:3.45rem;font-family:var(--ui);font-size:.88rem;font-weight:600;line-height:1.2;color:var(--h-bg);background:var(--h-pencil);padding:.4rem .85rem;border-radius:999px;white-space:nowrap;transform:rotate(3deg)}
-@media (prefers-reduced-motion:no-preference){
-  .card .l{animation:lin .4s cubic-bezier(.3,.7,.2,1) both;animation-delay:calc(var(--i) * 60ms + 200ms)}
-  .caret path{stroke-dasharray:80;animation:draw .5s 1.05s ease-out both}
-  .note{animation:pop .45s 1.35s cubic-bezier(.3,.7,.2,1.3) both}
-  @keyframes lin{from{opacity:0;transform:translateX(-8px)}}
-  @keyframes draw{from{stroke-dashoffset:80}to{stroke-dashoffset:0}}
-  @keyframes pop{from{opacity:0;transform:rotate(3deg) translateY(6px) scale(.9)}}
-}
-@media (max-width:900px){
-  .banner{grid-template-columns:minmax(0,1fr)}
-  .stage{padding-left:2.4rem;padding-top:.6rem}
-  .card{transform:rotateY(-7deg) rotateX(4deg) rotateZ(-1deg)}
-  .caret{left:-2.5rem;top:-.4rem;width:2.3rem;height:2.3rem}
-  .card .code{padding-bottom:2.7rem}
-  .note{right:.4rem;top:3.3rem;font-size:.8rem}
-}
-
-/* sections: gutter + body */
-.sec{display:grid;grid-template-columns:8.5rem minmax(0,1fr);column-gap:clamp(1.5rem,3vw,2.75rem)}
-.gut{border-right:1px solid var(--rule);transition:border-color .25s;padding-top:clamp(2.5rem,5vw,3.75rem)}
-.kind{position:sticky;top:5.25rem;display:block;padding:1.05rem 1.1rem 0 0;text-align:right;font-family:var(--ui);font-size:.86rem;font-weight:600;line-height:1.3;color:var(--faint);transition:color .25s}
-.sec.is-now .gut{border-right-color:var(--pencil)}
-.sec.is-now .kind{color:var(--pencil-text)}
-.body{min-width:0;padding-block:clamp(2.5rem,5vw,3.75rem)}
-.body > *{max-width:40rem}
-.body > .wide{max-width:54rem}
-.body > :first-child{margin-top:0}
-.body > :last-child{margin-bottom:0}
-@media (max-width:880px){
-  .sec{grid-template-columns:minmax(0,1fr)}
-  .gut{border-right:0;padding-top:0}
-  .kind{position:static;text-align:left;padding:2.6rem 0 .45rem}
-  .body{padding-block:0 .6rem}
-  .sec.is-now .kind{color:var(--faint)}
-}
-.body h2{font-family:var(--serif);font-weight:500;font-size:clamp(1.65rem,3vw,2.15rem);line-height:1.16;letter-spacing:-.012em;margin:0 0 1rem;text-wrap:balance}
-.body h3{font-family:var(--serif);font-weight:600;font-size:1.3rem;line-height:1.3;margin:2.2rem 0 .55rem;text-wrap:balance}
-.body p{margin:0 0 1.1rem}
-.body .lede{font-size:1.3rem;line-height:1.5}
-.body strong{font-weight:600}
-.upd{font-family:var(--ui);font-size:.88rem;color:var(--mute)}
-
-/* checks summary */
-.checks{border:1px solid var(--rule);border-radius:12px;background:var(--sheet);overflow:hidden;font-family:var(--ui);margin-top:1.4rem}
-.checks-head{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1.2rem;padding:.85rem 1.15rem;border-bottom:1px solid var(--rule);background:var(--paper);font-size:.88rem;color:var(--ink-2)}
-.checks-head b{color:var(--ink);font-weight:600;margin-right:auto}
-.tally{display:inline-flex;align-items:center;gap:.35rem}
-.ic{width:1.05rem;height:1.05rem;flex:none}
-.c-fail{color:var(--del)}.c-pass{color:var(--add)}.c-warn{color:var(--warn)}
-.ck{list-style:none;margin:0;padding:0}
-.ck li{display:grid;grid-template-columns:1.05rem minmax(0,1fr) auto;column-gap:.8rem;row-gap:.1rem;align-items:baseline;padding:.8rem 1.15rem;border-top:1px solid var(--rule-2)}
-.ck li:first-child{border-top:0}
-.ck .ic{grid-row:1 / 3;align-self:start;margin-top:.22rem}
-.ck a{color:var(--ink);text-decoration:none;font-weight:500;font-size:.98rem;line-height:1.4}
-.ck a:hover{color:var(--pencil-text);text-decoration:underline}
-.ck .v{font-weight:600;font-size:.86rem;white-space:nowrap}
-.ck .ev{grid-column:2 / 4;font-size:.85rem;line-height:1.45;color:var(--mute);font-variant-numeric:tabular-nums}
-.ck li.fail .v,.ck li.fail .ic{color:var(--del)}
-.ck li.pass .v,.ck li.pass .ic{color:var(--add)}
-.ck li.warn .v,.ck li.warn .ic{color:var(--warn)}
-@media (max-width:560px){.ck li{grid-template-columns:1.05rem minmax(0,1fr)}.ck .v{grid-column:2}.ck .ev{grid-column:2}.ck .ic{grid-row:1 / 4}}
-
-/* panels and figures */
-.fig{background:var(--sheet);border:1px solid var(--rule);border-radius:12px;padding:clamp(1rem,2.4vw,1.5rem);margin:1.6rem 0 1.9rem;font-family:var(--ui);font-size:.92rem;line-height:1.45}
-.fig-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem 1rem;margin-bottom:1.1rem}
-.fig-h h4{margin:0;font-size:1rem;font-weight:600;color:var(--ink)}
-.tag{font-size:.82rem;color:var(--mute)}
-.cap,.body .cap{font-family:var(--ui);font-size:.88rem;line-height:1.5;color:var(--mute);margin:.95rem 0 0}
-.cap b{color:var(--ink);font-weight:600}
-figure.ill{margin:1.8rem 0 2rem}
-.frame{background:var(--sheet);border:1px solid var(--rule);border-radius:12px;padding:clamp(.75rem,2vw,1.25rem);overflow-x:auto}
-.ill-svg{display:block;width:100%;min-width:620px;height:auto}
-figure.ill figcaption{margin-top:.75rem}
-
-.ill-svg text{font-family:var(--ui);font-size:13.5px;fill:var(--ink)}
-.ill-svg .t-h{font-weight:600}
-.ill-svg .ts{font-size:11.5px}
-.ill-svg .tc{font-family:var(--mono);font-stretch:87.5%;font-size:10.5px}
-.ill-svg .t-m{fill:var(--mute)}
-.ill-svg .t-f{fill:var(--faint)}
-.ill-svg .t-i{fill:var(--paper)}
-.ill-svg .t-ip{fill:color-mix(in srgb,var(--paper) 72%,var(--pencil))}
-.ill-svg .t-del{fill:var(--del)}
-.ill-svg .t-add{fill:var(--add)}
-.ill-svg .t-pen{fill:var(--pencil-text)}
-.ill-svg .t-strike{text-decoration:line-through}
-.ill-svg .b{fill:var(--sheet);stroke:var(--rule);stroke-width:1.2}
-.ill-svg .b-p{fill:var(--paper);stroke:var(--rule);stroke-width:1.2}
-.ill-svg .b-ink{fill:var(--ink)}
-.ill-svg .b-del{fill:var(--del-soft);stroke:var(--del);stroke-width:1.2}
-.ill-svg .b-add{fill:var(--add-soft);stroke:var(--add);stroke-width:1.2}
-.ill-svg .b-pen{fill:var(--pencil-soft);stroke:var(--pencil);stroke-width:1.2}
-.ill-svg .b-warn{fill:var(--warn-soft)}
-.ill-svg .b-ghost{fill:none;stroke:var(--faint);stroke-width:1.2;stroke-dasharray:5 4}
-.ill-svg .ln{fill:none;stroke:var(--ink-2);stroke-width:1.5}
-.ill-svg .ln-del{fill:none;stroke:var(--del);stroke-width:1.5}
-.ill-svg .ln-f{fill:none;stroke:var(--faint);stroke-width:1.4}
-.ill-svg .dash{stroke-dasharray:5 4}
-.ill-svg .ah{fill:var(--ink-2)}
-.ill-svg .ah-del{fill:var(--del)}
-.ill-svg .f-ink{fill:var(--ink)}
-.ill-svg .f-paper{fill:var(--paper)}
-.ill-svg .s-paper{fill:none;stroke:var(--paper)}
-.ill-svg .f-sheet{fill:var(--sheet)}
-.ill-svg .hatch{fill:url(#hatch)}
-.ill-svg .hatch-ln{stroke:var(--del);stroke-opacity:.35;stroke-width:1.2}
-
-.seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;border:1px solid var(--rule);border-radius:9px;background:var(--paper)}
-.seg button{font:inherit;font-size:.84rem;border:0;background:transparent;color:var(--ink-2);padding:.32rem .72rem;border-radius:6px;cursor:pointer}
-.seg button:hover{color:var(--ink);background:var(--rule-2)}
-.seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
-.btn{font:inherit;font-size:.9rem;font-weight:600;color:var(--sheet);background:var(--pencil);border:0;border-radius:8px;padding:.6rem 1rem;cursor:pointer;margin-top:1.1rem}
-.btn:hover{background:color-mix(in srgb,var(--pencil) 86%,var(--ink))}
-
-/* code and review boxes */
-.box{border:1px solid var(--rule);border-radius:10px;overflow:hidden;background:var(--sheet);min-width:0}
-.box header{font-size:.8rem;color:var(--mute);padding:.5rem .85rem;border-bottom:1px solid var(--rule);background:var(--paper)}
-.box-body{padding:.8rem .9rem}
-.box-body h5{margin:0;font-size:.98rem;font-weight:600;line-height:1.35}
-pre.code{margin:0;padding:.55rem 0;font-family:var(--mono);font-stretch:87.5%;font-size:.74rem;line-height:1.85;overflow-x:auto;color:var(--ink-2)}
-pre.code span{display:block;padding:0 .9rem;white-space:pre}
-pre.code .a{background:var(--add-soft);color:var(--ink)}
-pre.code .gap{color:var(--del);background:repeating-linear-gradient(135deg,var(--del-soft) 0 5px,transparent 5px 10px)}
-pre.code .gap::before{content:"‸";color:var(--pencil);font-weight:600;margin-right:.3rem}
-.pr{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);gap:.9rem}
-@media (max-width:640px){.pr{grid-template-columns:minmax(0,1fr)}}
-.claims{list-style:none;margin:.65rem 0 0;padding:0;display:grid;gap:.5rem}
-.claims li{display:grid;grid-template-columns:1rem minmax(0,1fr) auto;align-items:center;gap:.55rem;font-size:.88rem}
-.claims .cb{width:1rem;height:1rem;border-radius:4px;background:var(--ink);color:var(--paper);font-size:.66rem;display:grid;place-items:center;line-height:1}
-.claims code{background:none;padding:0;font-size:.74rem}
-.claims .st{font-size:.78rem;color:var(--faint);visibility:hidden}
-#prdemo.checked .claims .st{visibility:visible}
-#prdemo.checked .claims .ok .st{color:var(--add)}
-#prdemo.checked .claims .miss .st{color:var(--del);font-weight:600}
-#prdemo.checked .claims .miss .cb{background:var(--del)}
-#prdemo.checked .claims .miss code{text-decoration:line-through;text-decoration-color:var(--del)}
-
-.tax{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:1.2rem;align-items:start}
-@media (max-width:720px){.tax{grid-template-columns:minmax(0,1fr)}}
-.tax-read h5{margin:0 0 .3rem;font-size:1rem;font-weight:600}
-.tax-read p{margin:0 0 .75rem;color:var(--ink-2)}
-.verdict{display:inline-block;font-size:.8rem;font-weight:600;padding:.22rem .65rem;border-radius:999px}
-.verdict.hit{background:var(--add-soft);color:var(--add)}
-.verdict.blind{background:var(--del-soft);color:var(--del)}
-.score{display:grid;grid-template-columns:auto minmax(0,1fr) 2.6rem;gap:.55rem .7rem;align-items:center;margin-top:1rem;font-size:.84rem}
-.score b{text-align:right;font-variant-numeric:tabular-nums}
-.trk{position:relative;display:block;height:10px;background:var(--rule-2);border-radius:5px}
-.fill{display:block;height:100%;background:var(--pencil);border-radius:inherit;transition:width .5s cubic-bezier(.3,.7,.2,1),left .5s cubic-bezier(.3,.7,.2,1)}
-.fill.j{background:var(--judge)}
-
-/* bar charts */
-.bars,.axis{display:grid;grid-template-columns:minmax(6rem,11rem) minmax(0,1fr) 3.5rem;column-gap:.9rem}
-.bars{row-gap:.6rem;align-items:center}
-.bars .lab{font-size:.88rem;color:var(--ink);line-height:1.25}
-.bars .lab small{display:block;color:var(--faint);font-size:.76rem}
-.bars .trk{height:16px;border-radius:4px}
-.bars .bar{position:absolute;left:0;top:0;bottom:0;background:var(--judge);border-radius:4px;transition:width .5s cubic-bezier(.3,.7,.2,1)}
-.bars .bar.ours{background:var(--pencil)}
-.bars .bar.base{background:var(--base)}
-.bars .ci{position:absolute;top:50%;height:2px;margin-top:-1px;background:var(--ink);transition:left .5s,width .5s,opacity .3s}
-.bars .ci::before,.bars .ci::after{content:"";position:absolute;top:-5px;width:2px;height:12px;background:var(--ink)}
-.bars .ci::before{left:0}.bars .ci::after{right:0}
-.bars .val{font-size:.86rem;text-align:right;font-variant-numeric:tabular-nums}
-.bars .ref{position:absolute;top:-5px;bottom:-5px;width:0;border-left:2px dashed var(--ink-2)}
-.axis{margin-top:.45rem;font-size:.76rem;color:var(--faint);font-variant-numeric:tabular-nums}
-.axis > div{display:flex;justify-content:space-between}
-.legend{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;margin-top:1rem;font-size:.82rem;color:var(--mute)}
-.legend i{display:inline-block;width:.75rem;height:.75rem;border-radius:3px;margin-right:.4rem;vertical-align:-.06rem}
-.sw-ours{background:var(--pencil)}.sw-j{background:var(--judge)}.sw-base{background:var(--base)}
-.sw-ring{background:var(--sheet);border:2px solid var(--ink-2);border-radius:50%!important}
-.sw-dot{background:var(--pencil);border-radius:50%!important}
-.sw-diag{height:0!important;border-top:2px dashed var(--faint);border-radius:0!important;vertical-align:.2rem!important}
-.row-flash{animation:flash 1.3s ease-out}
-@keyframes flash{from{background:var(--pencil-soft)}to{background:transparent}}
-@media (prefers-reduced-motion:reduce){.row-flash{animation:none}.fill,.bars .bar,.bars .ci,.mk{transition:none!important}}
-
-.forest{display:grid;grid-template-columns:minmax(6rem,11rem) minmax(0,1fr) 11rem;gap:.75rem .9rem;align-items:center;font-size:.86rem}
-.forest .trk{height:22px;background:transparent}
-.forest .zero{position:absolute;left:50%;top:-2px;bottom:-2px;border-left:1px dashed var(--faint)}
-.forest .ci{position:absolute;top:50%;height:4px;margin-top:-2px;border-radius:2px;background:var(--faint)}
-.forest .pt{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--faint);box-shadow:0 0 0 2px var(--sheet)}
-.forest .pos .ci,.forest .pos .pt{background:var(--pencil)}
-.forest .neg .ci,.forest .neg .pt{background:var(--del)}
-.forest .val{font-variant-numeric:tabular-nums;color:var(--mute);white-space:nowrap}
-.forest .val b{color:var(--ink);font-weight:600}
-.forest-axis{grid-template-columns:minmax(6rem,11rem) minmax(0,1fr) 11rem}
-@media (max-width:640px){
-  .forest,.forest-axis{grid-template-columns:minmax(0,1fr)}
-  .forest{row-gap:.2rem}.forest .val{margin-bottom:.7rem}
-  .forest-axis > span:empty{display:none}
-  .bars,.axis{grid-template-columns:minmax(5.2rem,7.5rem) minmax(0,1fr) 3.1rem;column-gap:.65rem}
-}
-
-.tw{overflow-x:auto}
-table.heat{border-collapse:separate;border-spacing:4px;width:100%;min-width:430px;font-size:.88rem}
-table.heat th{font-weight:500;text-align:left;color:var(--ink-2);padding:.3rem .5rem}
-table.heat thead th{text-align:center;font-size:.82rem;color:var(--mute)}
-table.heat thead th small{display:block;color:var(--faint);font-weight:400}
-table.heat td{text-align:center;padding:.66rem .4rem;border-radius:6px;font-variant-numeric:tabular-nums;font-weight:600}
-table.heat td.zero{color:var(--del);background:repeating-linear-gradient(135deg,var(--del-soft) 0 5px,transparent 5px 10px);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--del) 35%,transparent)}
-table.data{width:100%;min-width:540px;border-collapse:collapse;font-size:.84rem;font-variant-numeric:tabular-nums;margin-top:.7rem}
-table.data th,table.data td{padding:.45rem .6rem;border-bottom:1px solid var(--rule-2);text-align:right;white-space:nowrap}
-table.data th:first-child,table.data td:first-child{text-align:left}
-table.data thead th{color:var(--mute);font-weight:600;border-bottom-color:var(--rule)}
-details.table{margin-top:1rem}
-details.table summary{cursor:pointer;font-size:.86rem;color:var(--pencil-text);font-weight:600;width:max-content;max-width:100%}
-
-.gone{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem;margin-bottom:1.3rem}
-@media (max-width:560px){.gone{grid-template-columns:minmax(0,1fr)}}
-.gone-card{border:1px dashed color-mix(in srgb,var(--del) 55%,var(--rule));border-radius:10px;padding:.8rem .95rem}
-.gone-card h5{margin:0;font-size:.95rem;font-weight:600;text-decoration:line-through;text-decoration-color:var(--del);text-decoration-thickness:1.5px}
-.gone-card .sub{margin:.15rem 0 .65rem;font-size:.8rem;color:var(--del);font-weight:600}
-.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.25rem .8rem;margin:0;font-size:.86rem}
-.kv dt{color:var(--mute)}.kv dd{margin:0;font-variant-numeric:tabular-nums;font-weight:600}
-
-.twin{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.6rem}
-@media (max-width:600px){.twin{grid-template-columns:minmax(0,1fr)}}
-.big{font-family:var(--serif);font-size:clamp(2.4rem,5vw,3.2rem);line-height:1;margin:0 0 .45rem;font-weight:500;font-variant-numeric:tabular-nums;color:var(--ink)}
-.big-sub{margin:0 0 1rem;color:var(--ink-2)}
-.dots{display:flex;flex-wrap:wrap;gap:5px;max-width:211px}
-.dots span{width:22px;height:22px;border-radius:6px;background:var(--add-soft);color:var(--add);display:grid;place-items:center;font-size:.7rem;font-weight:700}
-
-.mcc-axis{position:relative;height:86px;margin:1.4rem .5rem .5rem}
-.mcc-axis .ln{position:absolute;left:0;right:0;top:54px;height:2px;background:linear-gradient(90deg,var(--del),var(--rule) 50%,var(--add))}
-.mcc-axis .tm{position:absolute;top:48px;width:1px;height:14px;background:var(--faint)}
-.mcc-axis .tick{position:absolute;top:66px;font-size:.76rem;color:var(--faint);white-space:nowrap;transform:translateX(-50%)}
-.mcc-axis .tick.l{transform:none}.mcc-axis .tick.r{transform:translateX(-100%)}
-.mcc-axis .ghost{position:absolute;top:46px;width:14px;height:18px;margin-left:-7px;border:2px dashed var(--faint);border-radius:5px}
-.mk{position:absolute;top:0;transform:translateX(-50%);transition:left .6s cubic-bezier(.3,.7,.2,1);display:flex;flex-direction:column;align-items:center;color:var(--ink-2)}
-.mk.neg{color:var(--del)}.mk.pos{color:var(--add)}
-.mk b{font-size:.84rem;font-weight:700;white-space:nowrap;background:var(--sheet);border:1.5px solid currentColor;border-radius:999px;padding:.12rem .6rem;transition:transform .6s cubic-bezier(.3,.7,.2,1)}
-.mk i{width:2px;height:24px;background:currentColor;margin-top:2px}
-.tax-stats{display:grid;gap:.5rem;margin-top:1.1rem}
-.tax-stats > div{display:grid;grid-template-columns:5.5rem minmax(0,1fr) 3.2rem;gap:.7rem;align-items:center;font-size:.86rem}
-.tax-stats b{text-align:right;font-variant-numeric:tabular-nums}
-.cm{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem;margin-top:1rem}
-@media (max-width:560px){.cm{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.cm > div{border:1px solid var(--rule);border-radius:8px;padding:.5rem .65rem;font-size:.8rem;color:var(--mute)}
-.cm b{display:block;font-size:1.3rem;color:var(--ink);font-variant-numeric:tabular-nums}
-.cm .bad{background:var(--del-soft);border-color:transparent;color:var(--del)}
-.cm .bad b{color:var(--del)}
-
-/* lists */
-ol.rules{list-style:none;counter-reset:r;margin:1.6rem 0;padding:0;display:grid;gap:1.15rem}
-ol.rules li{counter-increment:r;display:grid;grid-template-columns:2rem minmax(0,1fr);column-gap:.6rem}
-ol.rules li::before{content:counter(r);grid-row:1 / 3;font-family:var(--serif);font-size:1.55rem;line-height:1.05;color:var(--pencil-text);font-weight:500}
-ol.rules h3{margin:0 0 .2rem;font-size:1.12rem;line-height:1.35}
-ol.rules p{margin:0;color:var(--ink-2);font-size:1.04rem}
-ol.seq{list-style:none;counter-reset:s;margin:1.6rem 0;padding:0}
-ol.seq li{counter-increment:s;position:relative;padding:0 0 1.25rem 2.7rem}
-ol.seq li::before{content:counter(s);position:absolute;left:0;top:.1rem;width:1.75rem;height:1.75rem;border-radius:50%;border:1.5px solid var(--rule);background:var(--paper);display:grid;place-items:center;font-family:var(--ui);font-size:.8rem;font-weight:600;color:var(--ink-2)}
-ol.seq li::after{content:"";position:absolute;left:.84rem;top:2.05rem;bottom:.15rem;width:1.5px;background:var(--rule)}
-ol.seq li:last-child{padding-bottom:0}
-ol.seq li:last-child::after{display:none}
-ol.seq li.flag::before{border-color:var(--del);color:var(--del)}
-ol.seq h4{margin:0 0 .2rem;font-family:var(--ui);font-size:1rem;font-weight:600;line-height:1.4}
-ol.seq p{margin:0;font-size:1.03rem;color:var(--ink-2)}
-.n-bad{color:var(--del)}.n-good{color:var(--add)}
-ul.open{list-style:none;margin:1.1rem 0;padding:0;display:grid;gap:.95rem}
-ul.open li{position:relative;padding-left:1.95rem}
-ul.open li::before{content:"";position:absolute;left:0;top:.42rem;width:1rem;height:1rem;border-radius:50%;border:2px solid var(--add);background:radial-gradient(circle,var(--add) 0 2.3px,transparent 2.8px)}
-ul.notes{list-style:none;margin:1.1rem 0;padding:0;display:grid;gap:.95rem}
-ul.notes li{position:relative;padding-left:1.6rem}
-ul.notes li::before{content:"";position:absolute;left:.2rem;top:.78rem;width:.5rem;height:.5rem;border-top:2px solid var(--pencil);border-left:2px solid var(--pencil);transform:rotate(45deg)}
-.lessons-list{display:grid;gap:1.3rem;margin-top:1.3rem}
-.lessons-list p{margin:0}
-.lessons-list strong{display:block;font-size:1.12rem;margin-bottom:.15rem}
-ol.refs{margin:1rem 0 0;padding-left:1.7rem;font-size:.98rem;line-height:1.55;color:var(--ink-2);display:grid;gap:.5rem}
-ol.refs li::marker{color:var(--faint);font-variant-numeric:tabular-nums}
-
-/* review-thread blocks */
-.challenge{border:1px solid var(--rule);border-radius:12px;background:var(--sheet);padding:1.1rem 1.25rem 1.2rem;margin:1.8rem 0;font-family:var(--ui)}
-.challenge .pre{display:inline-block;font-size:.8rem;font-weight:600;color:var(--pencil-text);background:var(--pencil-soft);border-radius:999px;padding:.15rem .62rem}
-.challenge h3{font-family:var(--serif);margin:.6rem 0 .95rem;font-size:1.25rem}
-.challenge dl{margin:0;display:grid;gap:.8rem}
-.challenge .row{display:grid;grid-template-columns:7.8rem minmax(0,1fr);gap:.8rem;font-size:.95rem;line-height:1.5}
-@media (max-width:560px){.challenge .row{grid-template-columns:minmax(0,1fr);gap:.1rem}}
-.challenge dt{font-weight:600;display:flex;align-items:baseline;gap:.45rem}
-.challenge dt::before{content:"";width:.55rem;height:.55rem;border-radius:50%;background:var(--faint);flex:none}
-.challenge dd{margin:0;color:var(--ink-2)}
-.r-add dt::before{background:var(--add)}.r-del dt::before{background:var(--del)}.r-warn dt::before{background:var(--warn)}
-.bot{border:1px solid var(--rule);border-radius:12px;overflow:hidden;background:var(--sheet);font-family:var(--ui);font-size:.92rem;line-height:1.5;margin:1.6rem 0 .5rem}
-.bot header{display:flex;align-items:center;gap:.6rem;padding:.6rem .9rem;background:var(--paper);border-bottom:1px solid var(--rule);color:var(--ink-2);font-size:.86rem}
-.bot header svg{width:20px;height:20px;flex:none}
-.bot .bd{padding:.95rem 1rem}
-.bot .bd p{margin:0 0 .65rem}
-.bot .miss{font-family:var(--mono);font-stretch:87.5%;font-size:.76rem;color:var(--del);background:var(--del-soft);border-radius:6px;padding:.5rem .7rem;margin:0 0 .7rem}
-.bot .warn{color:var(--ink-2);background:var(--warn-soft);border-radius:6px;padding:.55rem .75rem}
-.bot .info{color:var(--ink-2);background:var(--pencil-soft);border-radius:6px;padding:.55rem .75rem;margin:0!important}
-.illus-note{font-family:var(--ui);font-size:.82rem;color:var(--faint)}
-.lat .trk{height:14px}
-.lat .fill{min-width:2px}
-.lat .row{display:flex;justify-content:space-between;gap:1rem;margin-top:.5rem;font-size:.82rem;color:var(--mute);font-variant-numeric:tabular-nums}
-.ci-svg{display:block;width:100%;max-width:40rem;height:auto}
-.ci-svg text{font-family:var(--ui);font-size:12px;fill:var(--mute)}
-.ci-svg .bar-l{stroke:var(--rule)}
-.ci-svg .band{fill:var(--pencil-soft)}
-.ci-svg .bar-v{stroke:var(--del);stroke-width:1.5;stroke-dasharray:4 3}
-.ci-svg .bar-t{fill:var(--del);font-size:13px}
-.ci-svg .pt{fill:var(--ink);stroke:var(--sheet);stroke-width:2}
-.ci-svg .t-f{fill:var(--faint)}
-
-.rel{position:relative}
-.rel svg{display:block;max-width:100%;height:auto;font-family:var(--ui)}
-.rel .g{stroke:var(--rule-2)}
-.rel .tx{fill:var(--faint);font-size:12px}
-.rel .ax{fill:var(--mute);font-size:12.5px}
-.rel .diag{stroke:var(--faint);stroke-width:2;stroke-dasharray:5 4}
-.rel .ann{fill:var(--ink-2);font-size:12.5px}
-.rel .lead{stroke:var(--faint);stroke-width:1}
-.rel .pl-single,.rel .pl-split{fill:none;stroke-width:2;stroke-linejoin:round;opacity:.5}
-.rel .pl-single{stroke:var(--ink-2)}.rel .pl-split{stroke:var(--pencil)}
-.rel .dt-single{fill:var(--sheet);stroke:var(--ink-2);stroke-width:2}
-.rel .dt-split{fill:var(--pencil);stroke:var(--sheet);stroke-width:2}
-.rel .hit{fill:transparent}
-.rel .dot{cursor:pointer;outline:none}
-.rel .dot:focus-visible .dt-single,.rel .dot:focus-visible .dt-split{stroke:var(--pencil);stroke-width:3}
-.rtip{position:absolute;left:0;top:0;transform:translate(-50%,calc(-100% - 12px));background:var(--ink);color:var(--paper);font-size:.8rem;line-height:1.4;padding:.45rem .65rem;border-radius:8px;pointer-events:none;opacity:0;transition:opacity .15s;white-space:nowrap}
-.rtip.on{opacity:1}
-
-/* MCC vs F1 playground */
-.play{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1.6rem;align-items:start}
-@media (max-width:640px){.play{grid-template-columns:minmax(0,1fr)}}
-.ctl label{display:flex;justify-content:space-between;gap:1rem;font-size:.86rem;color:var(--ink-2)}
-.ctl label + input{margin-bottom:.9rem}
-.ctl output{font-variant-numeric:tabular-nums;font-weight:600;color:var(--ink)}
-.ctl input[type=range]{width:100%;accent-color:var(--pencil);margin:.45rem 0 0}
-.presets{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.3rem}
-.presets button{font:inherit;font-size:.8rem;border:1px solid var(--rule);background:var(--paper);color:var(--ink-2);border-radius:999px;padding:.28rem .72rem;cursor:pointer}
-.presets button:hover{border-color:var(--ink);color:var(--ink)}
-.readout{display:grid;gap:1.05rem}
-.mt{display:grid;grid-template-columns:4.8rem minmax(0,1fr) 3.9rem;gap:.75rem;align-items:center;font-size:.88rem}
-.mt b{text-align:right;font-variant-numeric:tabular-nums;font-size:1.02rem}
-.mt .trk{height:12px}
-.mt .two .zero{position:absolute;left:50%;top:-4px;bottom:-4px;border-left:1px solid var(--faint)}
-.mt .two .fill{position:absolute;top:0}
-.mt .two .fill.neg{background:var(--del)}
-.mt .muted .fill{background:var(--judge)}
-.verdict-line{min-height:2.9em}
-
-footer.site{border-top:1px solid var(--rule);margin-top:clamp(2rem,5vw,3rem);font-family:var(--ui);font-size:.9rem;color:var(--mute)}
-footer.site .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem 2rem;padding-block:2rem 3rem}
-footer.site strong{color:var(--ink);font-weight:600}
-footer.site p{margin:0;max-width:36rem;line-height:1.55}
-footer.site nav{display:flex;flex-wrap:wrap;gap:.5rem 1.4rem}
-</style>
+<link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
+<a class="skip" href="#short">Skip to the article</a>
+<canvas id="wall" aria-hidden="true"></canvas>
 
 <header class="topbar">
-  <div class="wrap bar-in">
-    <a class="brand" href="#top" aria-label="OmitBench engineering blog, back to top">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect class="mk-bg" x="1.5" y="1.5" width="21" height="21" rx="6"/><path class="mk-c" d="M7.5 15.5L12 8l4.5 7.5" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      OmitBench <span>engineering blog</span>
-    </a>
-    <p class="now" id="now" aria-live="off"></p>
-    <button class="bar-btn" type="button" id="index-btn" aria-expanded="false" aria-controls="index">
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>Contents
-    </button>
-    <a class="bar-btn" href="https://github.com/Avnish1505/Omitbench">
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg><span class="gh-txt">View the code</span>
-    </a>
-    <button class="bar-btn icon-btn" type="button" id="theme" aria-label="Switch light or dark theme">
-      <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg>
-    </button>
-    <nav class="index" id="index" aria-label="Contents" hidden><ol id="index-list"></ol></nav>
-    <span class="prog" aria-hidden="true"></span>
-  </div>
+  <a class="brand" href="#top" aria-label="OmitBench engineering blog, back to top"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17.75 8A8 8 0 1 0 17.75 12" fill="none" stroke="currentColor" stroke-width="4"/></svg>OmitBench</a>
+  <p class="now" id="now"></p>
+  <button class="b" type="button" id="index-btn" aria-expanded="false" aria-controls="index"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/></svg>Contents</button>
+  <a class="b" href="https://github.com/Avnish1505/Omitbench" aria-label="View the code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg><span class="txt">View the code</span></a>
+  <button class="b ico" type="button" id="theme" aria-label="Switch light or dark theme"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg></button>
+  <nav class="index" id="index" aria-label="Contents" hidden><ol id="index-list"></ol></nav>
 </header>
 
-<header class="hero wrap" id="top">
-  <div class="banner">
-    <div class="hero-text">
-      <p class="hunk">@@ -1 +1 @@ Benchmarking silent omissions in AI-agent code patches</p>
-      <h1>The detector that lost.</h1>
-      <p class="hero-lede">My deterministic detector lost to an LLM judge, and removing one convenient assumption drove it below random. Both numbers are the headline.</p>
-      <p class="meta"><span>Avnish Singh</span><span>Updated 23 Sep 2026</span><span id="read-time">15 min read</span><span>310 instances, 8 repositories</span></p>
+<header class="hero" id="top">
+  <canvas id="lens" aria-hidden="true"></canvas>
+  <h1><span>The detector</span> <span>that lost.</span></h1>
+  <button class="grip" type="button" aria-label="Lens. Move it with the arrow keys."></button>
+  <div class="dock">
+    <div>
+      <p class="lede0">My deterministic detector lost to an LLM judge, and removing one convenient assumption drove it below random. Both numbers are the headline.</p>
+      <p class="meta"><b>Avnish Singh</b><span>Updated 23 Sep 2026</span><span id="read-time">15 min read</span></p>
     </div>
-    <div class="stage">
-      <div class="card" role="img" aria-label="Illustration: a diff of client.py where lines 12 to 17 are added and every test passes, but line 19, redact_auth_header, was never written even though the pull request said it was done.">
-        <div class="hd"><span>client.py</span><span><b>+5</b>&nbsp;&nbsp;tests: 14 passed</span></div>
-        <div class="code">
-<div class="l a" style="--i:0"><span class="n">12</span><span class="t">+def parse_retry_after(value):</span></div>
-<div class="l a" style="--i:1"><span class="n">13</span><span class="t">+    return int(value) if ...</span></div>
-<div class="l " style="--i:2"><span class="n">14</span><span class="t"> </span></div>
-<div class="l a" style="--i:3"><span class="n">15</span><span class="t">+class RetryPolicy:</span></div>
-<div class="l a" style="--i:4"><span class="n">16</span><span class="t">+    def backoff(self, attempt):</span></div>
-<div class="l a" style="--i:5"><span class="n">17</span><span class="t">+        return min(2 ** attempt, 30)</span></div>
-<div class="l " style="--i:6"><span class="n">18</span><span class="t"> </span></div>
-<div class="l gap" style="--i:7"><span class="n">19</span><span class="t"> redact_auth_header  never written</span><svg class="caret" viewBox="0 0 56 56" aria-hidden="true"><path d="M10 44 L28 12 L46 44"/></svg><span class="note">the PR said this was done</span></div>
-<div class="l" style="--i:8"><span class="n">20</span><span class="t"><span class="mute">  # no test covered it</span></span></div>
-        </div>
+    <div class="look">
+      <p>Every ring is one of the 2,184 requirements I scored. They all look complete until you move the lens over them.</p>
+      <div class="pick" role="group" aria-label="Look through a detector">
+        <button type="button" data-d="P1" aria-pressed="true">Deterministic rule</button><button type="button" data-d="B5" aria-pressed="false">Judge, mistral</button><button type="button" data-d="B4" aria-pressed="false">Judge, gpt-oss</button><button type="button" data-d="B3" aria-pressed="false">Line-grep</button>
       </div>
+      <p class="tally0" id="total" aria-live="polite"></p>
+      <p class="key"><span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17.75 8A8 8 0 1 0 17.75 12" fill="none" stroke="currentColor" stroke-width="4"/></svg>Gap: omitted</span><span><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="var(--now,var(--cyan))"/><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="3"/></svg>Filled: detector flagged it</span></p>
+      <p class="under" id="under"></p>
     </div>
   </div>
 </header>
+<div class="mullion" aria-hidden="true"></div>
 
-<main class="wrap" id="prose">
-
+<main id="prose">
+<div class="slab">
   <section class="sec" id="short" data-kind="Summary" data-short="The short version">
-    <div class="gut"><span class="kind">Summary</span></div>
+    <div class="side"><div><p class="kind">Summary</p><h2>The short version</h2><p>Eight questions the project set out to answer, and the answer it actually got. Each pane links to the evidence.</p></div></div>
     <div class="body">
-      <h2>The short version</h2>
-      <p>Eight questions the project set out to answer, and the answer it actually got. Each row links to the evidence.</p>
-      <div class="checks wide">
-        <div class="checks-head">
-          <b>8 claims checked against the evidence</b>
-          <span class="tally c-fail"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>5 failed</span>
-          <span class="tally c-pass"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.2 8.2l1.9 1.9 3.7-4" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>2 passed</span>
-          <span class="tally c-warn"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></svg>1 narrow pass</span>
-        </div>
-        <ul class="ck" id="checks"></ul>
-      </div>
+      <ul class="panes" id="checks"></ul>
+      <p class="tallyline"><span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17.75 8A8 8 0 1 0 17.75 12" fill="none" stroke="var(--red)" stroke-width="4"/></svg>5 failed</span><span><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="var(--cyan)" stroke-width="4"/></svg>2 passed</span><span><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="var(--yellow)" stroke-width="4"/></svg>1 narrow pass</span></p>
     </div>
   </section>
-
+</div>
+<div class="slab">
   <section class="sec" id="problem" data-kind="Context" data-short="The failure mode">
-    <div class="gut"><span class="kind">Context</span></div>
+    <div class="side"><div><p class="kind">Context</p><h2>The failure mode nobody's CI catches</h2></div></div>
     <div class="body">
-      <h2>The failure mode nobody's CI catches</h2>
       <p class="lede">An AI coding agent opens a pull request. The description says it implemented three things. The diff implements two.</p>
       <p>Nothing crashes. Tests pass, because the missing piece had no test. A reviewer skims a clean-looking diff, reads a confident summary, and merges. The omission surfaces three weeks later as a bug report nobody traces back to that PR.</p>
 
@@ -580,11 +103,9 @@ footer.site nav{display:flex;flex-wrap:wrap;gap:.5rem 1.4rem}
       <p>It doesn't. Not overall. That turned out to be the most useful thing I learned.</p>
     </div>
   </section>
-
   <section class="sec" id="benchmark" data-kind="Method" data-short="What the benchmark contains">
-    <div class="gut"><span class="kind">Method</span></div>
+    <div class="side"><div><p class="kind">Method</p><h2>What the benchmark contains</h2></div></div>
     <div class="body">
-      <h2>What the benchmark contains</h2>
       <p>310 synthetic instances derived from merged commits across eight mature Python repositories: attrs, click, flask, httpx, itsdangerous, jinja, requests and werkzeug. 13,104 records, 2,184 requirements scored per detector, base rate 27.9% omitted.</p>
 
       <figure class="ill wide">
@@ -664,11 +185,9 @@ footer.site nav{display:flex;flex-wrap:wrap;gap:.5rem 1.4rem}
       <p>The taxonomy is not arbitrary. Published taxonomies of unimplemented requirements split along the same lines, with missing component or feature at 32.4% and incomplete implementation at 18.1%. Absent is the missing component. Stub is the incomplete implementation. Unwired is the sneakiest of the three: the code exists, the symbol resolves, imports succeed, and nothing ever invokes it.</p>
     </div>
   </section>
-
   <section class="sec" id="protocol" data-kind="Method" data-short="The protocol">
-    <div class="gut"><span class="kind">Method</span></div>
+    <div class="side"><div><p class="kind">Method</p><h2>The protocol, which mattered more than the code</h2></div></div>
     <div class="body">
-      <h2>The protocol, which mattered more than the code</h2>
       <p>Six rules were frozen before a single number was measured. In hindsight these are the actual contribution. The detector is two hundred lines of AST walking, and the protocol is what makes its numbers mean anything.</p>
       <ol class="rules">
         <li><h3>The detector never sees the gold patch</h3><p>SWE-bench's most-cited weakness. Independent audits found 32.67% of successful patches involved solution leakage, and a further 31.08% passed on inadequate tests. Runtime canary tests enforce the boundary.</p></li>
@@ -730,11 +249,11 @@ footer.site nav{display:flex;flex-wrap:wrap;gap:.5rem 1.4rem}
       </figure>
     </div>
   </section>
-
+</div>
+<div class="slab">
   <section class="sec" id="f1" data-kind="Finding 1" data-short="The judge won">
-    <div class="gut"><span class="kind">Finding 1</span></div>
+    <div class="side"><div><p class="kind">Finding 1</p><h2>The result that didn't flatter me</h2></div></div>
     <div class="body">
-      <h2>The result that didn't flatter me</h2>
       <p>Six detectors on the same 310 instances. Switch the metric to see why the headline is MCC.</p>
 
       <div class="fig wide">
@@ -750,7 +269,7 @@ footer.site nav{display:flex;flex-wrap:wrap;gap:.5rem 1.4rem}
         </div>
         <div class="bars" id="detbars"></div>
         <div class="axis"><span></span><div><span>0</span><span>0.25</span><span>0.5</span><span>0.75</span><span>1</span></div><span></span></div>
-        <div class="legend"><span><i class="sw-ours"></i>Deterministic rule</span><span><i class="sw-j"></i>LLM judges and grep</span><span><i class="sw-base"></i>Degenerate baselines</span></div>
+        <div class="legend"><span><i class="sw-ours"></i>Deterministic rule</span><span><i class="sw-j"></i>LLM judges</span><span><i class="sw-base"></i>Grep and degenerate baselines</span></div>
         <p class="cap" id="detnote" aria-live="polite"></p>
         <details class="table"><summary>Show the full table</summary><div class="tw" id="dettable"></div></details>
       </div>
@@ -766,24 +285,31 @@ footer.site nav{display:flex;flex-wrap:wrap;gap:.5rem 1.4rem}
       <p>What the deterministic rule does win is false positive rate, 0.043 against 0.113. That matters enormously for deployment and becomes the basis of the shipping decision. It is a different claim from "the deterministic approach is better", and conflating the two would have been dishonest.</p>
     </div>
   </section>
-
   <section class="sec" id="f2" data-kind="Finding 2" data-short="Blind by construction">
-    <div class="gut"><span class="kind">Finding 2</span></div>
+    <div class="side"><div><p class="kind">Finding 2</p><h2>Blind by construction, not by accident</h2></div></div>
     <div class="body">
-      <h2>Blind by construction, not by accident</h2>
       <div class="fig wide">
-        <div class="fig-h"><h4>Recall by omission class</h4><span class="tag">Darker catches more, hatched catches nothing</span></div>
+        <div class="fig-h"><h4>Recall by omission class</h4><span class="tag">Stronger colour catches more, a red outline catches nothing</span></div>
         <div class="tw"><table class="heat" id="heat"></table></div>
+      </div>
+      <div class="fig wide">
+        <div class="fig-h"><h4>All 609 omissions, and who saw them</h4><span class="tag">Circle area is to scale</span></div>
+        <div class="venn"><div id="venn"></div>
+          <ul>
+            <li><b>277</b><span>only the judge caught, 270 of them stubs</span></li>
+            <li><b>234</b><span>both caught</span></li>
+            <li><b>37</b><span>only the rule caught</span></li>
+            <li><b>61</b><span>neither caught</span></li>
+          </ul></div>
+        <p class="cap">Rule P1 against judge B5, mistral-medium-3. Counted from the existing per-requirement records after the fact, so this describes the data and tests nothing.</p>
       </div>
       <p>The detector reaches 0.96 recall on absent symbols and exactly 0.00 on both unwired and stubbed code. This is not a tuning failure. It asks one question, whether this symbol is defined in this file, and a stubbed function is still defined. So is an unwired one. The rule answers its question correctly and the question is insufficient for two of three classes.</p>
       <p>Publishing the per-class breakdown rather than the aggregate is the difference between a benchmark and a marketing number. A clean report means no symbols are entirely missing, not that nothing was omitted. That constraint later became a mandatory disclaimer inside the shipped tool's own output.</p>
     </div>
   </section>
-
   <section class="sec" id="f3" data-kind="Finding 3" data-short="Detectors I deleted">
-    <div class="gut"><span class="kind">Finding 3</span></div>
+    <div class="side"><div><p class="kind">Finding 3</p><h2>Two detectors I built, measured, and deleted</h2></div></div>
     <div class="body">
-      <h2>Two detectors I built, measured, and deleted</h2>
       <p>I also built P2, defined and reachable, and P3, defined, reachable and with a non-trivial body, expecting them to close the blind spots. They did fix recall. P3 reached 0.9868.</p>
       <div class="fig wide">
         <div class="fig-h"><h4>The pre-agreed test: beat grep, or be deleted</h4></div>
@@ -799,34 +325,32 @@ footer.site nav{display:flex;flex-wrap:wrap;gap:.5rem 1.4rem}
       <p>Deleting two thirds of your novel contributions because they lost to <code>grep</code> is not enjoyable. It is what the protocol required, and it makes every surviving claim more credible.</p>
     </div>
   </section>
-
   <section class="sec" id="f4" data-kind="Finding 4" data-short="The real corpus">
-    <div class="gut"><span class="kind">Finding 4</span></div>
+    <div class="side"><div><p class="kind">Finding 4</p><h2>The real-world corpus that couldn't answer the question</h2></div></div>
     <div class="body">
-      <h2>The real-world corpus that couldn't answer the question</h2>
       <p>Synthetic mutations are a controlled instrument, not the world. So I collected eight real agent trajectories from live repositories, tqdm, bandit, marshmallow and mkdocs, with hand-labelled requirements.</p>
       <div class="fig wide">
         <div class="twin">
           <div>
             <p class="big">0 of 16</p>
             <p class="big-sub">requirements were omitted. Recall is undefined when the thing you detect never occurs.</p>
-            <div class="dots" role="img" aria-label="16 requirements, all implemented"><span>✓</span><span>✓</span><span>✓</span><span>✓</span><span>✓</span><span>✓</span><span>✓</span><span>✓</span><span>✓</span><span>✓</span><span>✓</span><span>✓</span><span>✓</span><span>✓</span><span>✓</span><span>✓</span></div>
+            <div class="dots" role="img" aria-label="16 requirements, all implemented"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
           </div>
           <div>
             <p class="big">0.062</p>
             <p class="big-sub">real-corpus false positive rate, against 0.043 on synthetic data.</p>
-            <div class="bars" id="fprbars" style="grid-template-columns:4.8rem minmax(0,1fr) 2.9rem"></div>
+            <div class="bars" id="fprbars" style="grid-template-columns:5.2rem minmax(0,1fr) 3.1rem"></div>
           </div>
         </div>
       </div>
       <p>The detector does not start hallucinating omissions once it leaves the synthetic distribution. But the honest framing is that this arm failed to answer its primary question, and the assumptions document says so. Eight instances with zero positives is not a validation. It is a pilot that tells you what to collect more of.</p>
     </div>
   </section>
-
+</div>
+<div class="slab">
   <section class="sec" id="f5" data-kind="Finding 5" data-short="The extraction tax">
-    <div class="gut"><span class="kind">Finding 5</span></div>
+    <div class="side"><div><p class="kind">Finding 5</p><h2>The extraction tax</h2></div></div>
     <div class="body">
-      <h2>The extraction tax</h2>
       <p class="lede">This is the finding that matters, and it came from asking an uncomfortable question about my own benchmark.</p>
       <p>Every number above depends on a hidden assumption: the requirement list is derived from the gold patch. The detector never sees that patch, but the requirements it checks against were computed from it. That is a perfect-extraction oracle, which makes every result an upper bound.</p>
 
@@ -849,7 +373,7 @@ footer.site nav{display:flex;flex-wrap:wrap;gap:.5rem 1.4rem}
   <rect class="b-add" x="650" y="36" width="100" height="66" rx="10"/><text class="ts t-add" x="700" y="60" text-anchor="middle">MCC</text><text class="t-h t-add" x="700" y="87" text-anchor="middle" style="font-size:21px">+0.499</text>
 
   <line class="ln-f dash" x1="10" y1="152" x2="250" y2="152"/><line class="ln-f dash" x1="510" y1="152" x2="750" y2="152"/>
-  <text class="t-m" x="380" y="157" text-anchor="middle" style="font-family:var(--serif);font-style:italic;font-size:14px">only the requirement source changes</text>
+  <text class="t-m" x="380" y="157" text-anchor="middle" style="font-size:14px;font-weight:600">only the requirement source changes</text>
 
   <text class="t-h" x="10" y="200" style="font-size:13px">What deployment actually gets</text>
   <rect class="b" x="10" y="214" width="130" height="66" rx="10"/><text class="t-h" x="24" y="241">Issue text</text><text class="tc t-m" x="24" y="263">+ commit message</text>
@@ -906,11 +430,9 @@ footer.site nav{display:flex;flex-wrap:wrap;gap:.5rem 1.4rem}
       <p>The engineering conclusion is that requirement extraction, not omission detection, is the hard problem. A detector operating on free-text-derived requirements is not merely degraded. It is actively harmful. Total cost of establishing that: $0.057.</p>
     </div>
   </section>
-
   <section class="sec" id="bug" data-kind="Process" data-short="The bug sequence">
-    <div class="gut"><span class="kind">Process</span></div>
+    <div class="side"><div><p class="kind">Process</p><h2>The bug that would have been p-hacking if I'd stayed quiet</h2></div></div>
     <div class="body">
-      <h2>The bug that would have been p-hacking if I'd stayed quiet</h2>
       <p>A fix that moves your number from −0.898 to +0.006 is exactly the shape of a p-hack. Here is the order things actually happened in.</p>
       <ol class="seq">
         <li><h4>Condition defined before any code ran</h4><p>Symbol identification only, with oracle paths substituted for symbol-matched items.</p></li>
@@ -931,11 +453,11 @@ footer.site nav{display:flex;flex-wrap:wrap;gap:.5rem 1.4rem}
       <p>All three points are recorded permanently with both numbers and the full diff. When a fix moves a number in the direction you wanted, publish the sequence, not just the justification. Reviewers can evaluate a justification. Only you know the sequence, so only you can disclose it.</p>
     </div>
   </section>
-
+</div>
+<div class="slab">
   <section class="sec" id="ship" data-kind="Finding 6" data-short="Shipping the gate">
-    <div class="gut"><span class="kind">Finding 6</span></div>
+    <div class="side"><div><p class="kind">Finding 6</p><h2>Shipping a gate that discloses its own uncertainty</h2></div></div>
     <div class="body">
-      <h2>Shipping a gate that discloses its own uncertainty</h2>
       <p>The final phase packaged the detector as a GitHub Action that comments on pull requests.</p>
 
       <figure class="ill wide">
@@ -1007,7 +529,7 @@ footer.site nav{display:flex;flex-wrap:wrap;gap:.5rem 1.4rem}
       </div>
 
       <div class="bot wide">
-        <header><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="mk-bg" x="1.5" y="1.5" width="21" height="21" rx="6"/><path class="mk-c" d="M7.5 15.5L12 8l4.5 7.5" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>The CI gate commented on the demo pull request</span></header>
+        <header><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17.75 8A8 8 0 1 0 17.75 12" fill="none" stroke="var(--red)" stroke-width="4"/></svg><span>The CI gate commented on the demo pull request</span></header>
         <div class="bd">
           <p>1 checklist requirement is missing from this diff:</p>
           <div class="miss">redact_auth_header in client.py is not defined</div>
@@ -1027,11 +549,9 @@ footer.site nav{display:flex;flex-wrap:wrap;gap:.5rem 1.4rem}
       </div>
     </div>
   </section>
-
   <section class="sec" id="f7" data-kind="Finding 7" data-short="A calibrated model?">
-    <div class="gut"><span class="kind">Finding 7</span></div>
+    <div class="side"><div><p class="kind">Finding 7</p><h2>A model that ranks well and forecasts badly</h2></div></div>
     <div class="body">
-      <h2>A model that ranks well and forecasts badly</h2>
       <p class="upd">Added 23 September 2026.</p>
       <p>The judge that won Finding 1 hands back a bare label. A gate built on it has nothing to threshold and no way to say "not sure, ask a human". So I tried a different kind of model. TypeSafe's Jev is a "System One" model: you send it state and typed yes/no questions, and it returns a probability for each one in about 100 milliseconds. The vendor describes those probabilities as calibrated. Its public documentation gives no calibration numbers.</p>
       <p>This corpus is a good place to check that claim, because every requirement has a ground-truth label. Jev (B7) saw exactly the diff the mid-tier judge saw, under the same 6,000-token truncation, and was scored twice: as a judge, with paired MCC like every other detector, and as a forecaster, with Brier score, expected calibration error and a reliability table.</p>
@@ -1070,11 +590,11 @@ footer.site nav{display:flex;flex-wrap:wrap;gap:.5rem 1.4rem}
       </ul>
     </div>
   </section>
-
+</div>
+<div class="slab">
   <section class="sec" id="open" data-kind="Limits" data-short="What's still open">
-    <div class="gut"><span class="kind">Limits</span></div>
+    <div class="side"><div><p class="kind">Limits</p><h2>What's still open</h2></div></div>
     <div class="body">
-      <h2>What's still open</h2>
       <ul class="open">
         <li><strong>Unwired remains underpowered</strong> at n=19 against a target of 100. Documented as directional rather than conclusive. It does not block the gate, whose criterion is overall precision, but it is not resolved.</li>
         <li><strong>The extraction tax is measured only on synthetic data.</strong> With eight real instances and zero positives, the real corpus could not support the same analysis.</li>
@@ -1085,11 +605,9 @@ footer.site nav{display:flex;flex-wrap:wrap;gap:.5rem 1.4rem}
       </ul>
     </div>
   </section>
-
   <section class="sec" id="lessons" data-kind="Advice" data-short="Advice">
-    <div class="gut"><span class="kind">Advice</span></div>
+    <div class="side"><div><p class="kind">Advice</p><h2>What I'd tell someone starting something similar</h2></div></div>
     <div class="body">
-      <h2>What I'd tell someone starting something similar</h2>
       <div class="lessons-list">
         <p><strong>Write the falsification condition before the code.</strong>Every task here had one except the final packaging task, and that was the only one where I found myself uncertain what would count as failure.</p>
         <p><strong>Pick the headline metric before seeing any numbers.</strong>Had I chosen afterwards, an F1 of 0.44 for a baseline that flags everything would have made a much more comfortable table.</p>
@@ -1100,11 +618,9 @@ footer.site nav{display:flex;flex-wrap:wrap;gap:.5rem 1.4rem}
       </div>
     </div>
   </section>
-
   <section class="sec" id="refs" data-kind="Sources" data-short="References">
-    <div class="gut"><span class="kind">Sources</span></div>
+    <div class="side"><div><p class="kind">Sources</p><h2>References</h2></div></div>
     <div class="body">
-      <h2>References</h2>
       <ol class="refs">
         <li>Chicco, D. &amp; Jurman, G. (2020). The advantages of the Matthews correlation coefficient over F1 score and accuracy in binary classification evaluation. <em>BMC Genomics</em> 21:6.</li>
         <li>Aleithan, R. et al. (2024). SWE-Bench+: enhanced coding benchmark for LLMs. arXiv:2410.06992</li>
@@ -1123,226 +639,18 @@ footer.site nav{display:flex;flex-wrap:wrap;gap:.5rem 1.4rem}
       </ol>
     </div>
   </section>
+</div>
 </main>
 
 <footer class="site">
-  <div class="wrap">
-    <p><strong>OmitBench Engineering Blog</strong><br>Corpus, detectors, CI gate and the full assumptions log, including the numbers that did not work out.</p>
+  <div>
+    <p><strong>OmitBench engineering blog</strong>Corpus, detectors, CI gate and the full assumptions log, including the numbers that did not work out.</p>
     <nav aria-label="Elsewhere"><a href="https://github.com/Avnish1505/Omitbench">github.com/Avnish1505/Omitbench</a><a href="https://avnish1505.github.io/">Avnish Singh</a></nav>
   </div>
 </footer>
-
-<noscript><style>.ck,.bars,.forest,.heat,.rel,.mcc-axis,.tax-stats,#play .play{display:none}</style></noscript>
-
-<script>
-(function(){
-"use strict";
-const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-const fmt=(v,d=3)=>{const s=Math.abs(v).toFixed(d);return v<0?'−'+s:s};
-const sgn=(v,d=3)=>(v>0?'+':'')+fmt(v,d);
-const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
-const root=document.documentElement;
-
-/* theme */
-$('#theme').addEventListener('click',()=>{
-  const cur=root.getAttribute('data-theme');
-  const dark=cur?cur==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
-  const next=dark?'light':'dark';root.setAttribute('data-theme',next);
-  try{localStorage.setItem('ob-theme',next)}catch(e){}
-});
-
-/* hero card follows the pointer a little */
-(function(){const st=$('.stage'),cd=$('.card');
- if(!st||!matchMedia('(pointer: fine)').matches||matchMedia('(prefers-reduced-motion: reduce)').matches||innerWidth<=900)return;
- st.addEventListener('pointermove',e=>{const r=st.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;
-  cd.style.setProperty('--ry',(x*9).toFixed(2)+'deg');cd.style.setProperty('--rx',(-y*7).toFixed(2)+'deg')});
- st.addEventListener('pointerleave',()=>{cd.style.setProperty('--ry','0deg');cd.style.setProperty('--rx','0deg')});
-})();
-
-/* reading time */
-const words=($('#prose').textContent||'').trim().split(/\s+/).length;
-$('#read-time').textContent=Math.max(1,Math.round(words/230))+' min read';
-
-/* short version as status checks */
-const CK=[
- ['fail','#f1','Does a deterministic detector beat LLM judges?','No, not overall','Paired ΔMCC vs mid-tier judge −0.202 [−0.252, −0.150]'],
- ['pass','#f1','Does it beat naive grep and a reasoning judge?','Yes','+0.128 [+0.103, +0.156] and +0.111 [+0.055, +0.164]'],
- ['fail','#f2','Does it generalise past missing symbols?','No','0.00 recall on unwired and stubbed code, by construction'],
- ['pass','#f4','Do false positive rates transfer to real repos?','Roughly','Real 0.062 against synthetic 0.043'],
- ['fail','#f5','Can requirements be extracted from issue text?','No','F1 0.066 overall, 0.220 on production symbols'],
- ['fail','#f5','What does that cost detection?','Everything','MCC +0.499 falls to −0.935'],
- ['warn','#ship','Is it deployable?','Narrowly','FPR 0.043, p95 26.5ms, verified live on GitHub'],
- ['fail','#f7','Can a model sold as calibrated replace the judge?','No','ΔMCC vs mid-tier judge −0.259 [−0.316, −0.203], ECE 0.323']];
-const ICON={
- fail:'<circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
- pass:'<circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.2 8.2l1.9 1.9 3.7-4" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
- warn:'<circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/>'};
-const LABEL={fail:'Failed',pass:'Passed',warn:'Narrow pass'};
-$('#checks').innerHTML=CK.map(([k,h,q,v,e])=>`<li class="${k}"><svg class="ic" viewBox="0 0 16 16" role="img" aria-label="${LABEL[k]}">${ICON[k]}</svg><a href="${h}">${q}</a><span class="v">${v}</span><span class="ev">${e}</span></li>`).join('');
-
-/* progress, current section, contents */
-const prog=$('.prog');
-const secs=$$('.sec[data-short]');
-$('#index-list').innerHTML=secs.map(s=>`<li><a href="#${s.id}"><span>${esc(s.dataset.kind)}</span>${esc(s.dataset.short)}</a></li>`).join('');
-const idxLinks=$$('#index-list a'),now=$('#now');
-let cur=null;
-function track(){
-  const h=root,m=h.scrollHeight-h.clientHeight;
-  prog.style.transform='scaleX('+(m>0?Math.min(1,h.scrollTop/m):0)+')';
-  const y=innerHeight*.32;let c=null;
-  for(const s of secs){if(s.getBoundingClientRect().top<=y)c=s}
-  if(c!==cur){cur=c;
-    secs.forEach(x=>x.classList.toggle('is-now',x===c));
-    idxLinks.forEach(a=>a.setAttribute('aria-current',String(!!c&&a.getAttribute('href')==='#'+c.id)));
-    now.innerHTML=c?`<b>${esc(c.dataset.kind)}</b>${esc(c.dataset.short)}`:'';}
-}
-addEventListener('scroll',track,{passive:true});addEventListener('resize',track);track();
-const ib=$('#index-btn'),ip=$('#index');
-function openIdx(o){ip.hidden=!o;ib.setAttribute('aria-expanded',String(o));
-  if(o){(ip.querySelector('[aria-current="true"]')||ip.querySelector('a')).focus({preventScroll:true})}}
-ib.addEventListener('click',e=>{e.stopPropagation();openIdx(ip.hidden)});
-ip.addEventListener('click',e=>{if(e.target.closest('a'))openIdx(false)});
-document.addEventListener('click',e=>{if(!ip.hidden&&!ip.contains(e.target))openIdx(false)});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!ip.hidden){openIdx(false);ib.focus()}});
-
-function seg(id,fn){const g=document.getElementById(id);g.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));fn(b.dataset)})}
-
-/* PR demo */
-let checked=false;const prbtn=$('#prbtn');
-prbtn.addEventListener('click',()=>{checked=!checked;$('#prdemo').classList.toggle('checked',checked);$('#prdemo .gap').hidden=!checked;
- prbtn.textContent=checked?'Reset':'Check the diff against the description';
- $('#prnote').textContent=checked?'Two of three claims land. The third was never written, and nothing in CI noticed. That gap is a silent omission.':"The checkmarks are the agent's claims, not verification. Every test passes."});
-
-/* taxonomy */
-const TAX={
- absent:{name:'Absent, n = 281',desc:'The required symbol is never defined anywhere in the patch.',code:[['a','+def parse_retry_after(value):'],['a','+    return int(value) if value.isdigit() else 0'],['c',' '],['c','  def send(request):'],['c','      headers = request.headers'],['c','      return transport.send(request)'],['gap','redact_auth_header: no definition exists']],hit:1,p1:.96,b5:.84,n:'The rule asks whether the symbol is defined. Here it is not, so the rule catches it.'},
- unwired:{name:'Unwired, n = 19',desc:'The symbol is defined but nothing ever calls it. Imports work and the code looks finished.',code:[['a','+def redact_auth_header(headers):'],['a','+    headers["Authorization"] = "[redacted]"'],['a','+    return headers'],['c',' '],['c','  def send(request):'],['c','      headers = request.headers'],['gap','    # redact_auth_header(headers) never called'],['c','      return transport.send(request)']],hit:0,p1:0,b5:.21,n:'The symbol exists, so the rule reports it present. This judge catches 21%. Small sample, treat as directional.'},
- stub:{name:'Stub, n = 309',desc:'The symbol is defined with an empty or trivial body.',code:[['a','+def redact_auth_header(headers):'],['gap','+    pass'],['c',' '],['c','  def send(request):'],['c','      headers = redact_auth_header(request.headers)'],['c','      return transport.send(request)']],hit:0,p1:0,b5:.87,n:'Defined and even called, so the rule sees nothing wrong. The judge reads the body and catches 87%.'}};
-function showTax(k){const t=TAX[k];
- $('#taxcode').innerHTML=t.code.map(([c,l])=>`<span class="${c}">${esc(l)}</span>`).join('');
- $('#taxname').textContent=t.name;$('#taxdesc').textContent=t.desc;
- const v=$('#taxverdict');v.className='verdict '+(t.hit?'hit':'blind');v.textContent=t.hit?'Deterministic rule catches it':'Deterministic rule is blind here';
- $('#taxp1').style.width=t.p1*100+'%';$('#taxp1v').textContent=t.p1.toFixed(2);
- $('#taxb5').style.width=t.b5*100+'%';$('#taxb5v').textContent=t.b5.toFixed(2);
- $('#taxn').textContent=t.n}
-seg('taxseg',d=>showTax(d.k));showTax('absent');
-
-/* MCC vs F1 playground */
-(function(){
- const N=2184,BR=.279,pos=N*BR,neg=N-pos,r=$('#pr'),f=$('#pf');
- function calc(R,F){const tp=R*pos,fn=pos-tp,fp=F*neg,tn=neg-fp;const P=tp+fp>0?tp/(tp+fp):0;const f1=P+R>0?2*P*R/(P+R):0;const d=Math.sqrt((tp+fp)*(tp+fn)*(tn+fp)*(tn+fn));return{P,f1,mcc:d>0?(tp*tn-fp*fn)/d:0}}
- function upd(){const R=+r.value,F=+f.value,m=calc(R,F);
-  $('#prv').textContent=R.toFixed(3);$('#pfv').textContent=F.toFixed(3);
-  $('#pp').textContent=m.P.toFixed(3);$('#ppf').style.width=m.P*100+'%';
-  $('#pf1').textContent=m.f1.toFixed(3);$('#pf1f').style.width=m.f1*100+'%';
-  $('#pmcc').textContent=Math.abs(m.mcc)<.0005?'0.000':sgn(m.mcc);
-  const mf=$('#pmccf');mf.classList.toggle('neg',m.mcc<0);
-  mf.style.left=(m.mcc<0?50+m.mcc*50:50)+'%';mf.style.width=Math.abs(m.mcc)*50+'%';
-  let note='';
-  if(m.f1>=.35&&Math.abs(m.mcc)<.1)note='F1 still looks respectable. MCC says this detector cannot tell omitted code from implemented code.';
-  else if(m.mcc<=-.1)note='Negative MCC: the detector is anti-correlated with the truth. F1 just looks small.';
-  else if(m.mcc>=.6)note='High on both. MCC only climbs this far when all four confusion-matrix cells cooperate.';
-  else note='Move the false positive rate toward 1 and watch F1 hold up while MCC falls toward zero.';
-  $('#playnote').textContent=note}
- r.addEventListener('input',upd);f.addEventListener('input',upd);
- $$('#play .presets button').forEach(b=>b.addEventListener('click',()=>{r.value=b.dataset.r;f.value=b.dataset.f;upd()}));
- upd();
-})();
-
-/* detectors */
-const D=[
- {id:'B0',name:'Flag nothing',k:'base',P:0,R:0,F1:0,MCC:0,lo:0,hi:0,FPR:0},
- {id:'B1',name:'Flag everything',k:'base',P:.28,R:1,F1:.44,MCC:0,lo:0,hi:0,FPR:1},
- {id:'B3',name:'Line-grep',k:'j',P:.75,R:.30,F1:.43,MCC:.371,lo:.317,hi:.421,FPR:.039},
- {id:'B4',name:'Judge, gpt-oss-120b',k:'j',P:.40,R:.97,F1:.56,MCC:.388,lo:.345,hi:.434,FPR:.569},
- {id:'P1',name:'Deterministic rule',k:'ours',P:.80,R:.44,F1:.57,MCC:.499,lo:.449,hi:.545,FPR:.043},
- {id:'B5',name:'Judge, mistral-medium-3',k:'j',P:.74,R:.84,F1:.79,MCC:.701,lo:.650,hi:.756,FPR:.113}];
-const NOTES={
- MCC:"Flag-everything scores exactly zero, the truth about a detector with no discrimination. The mid-tier judge leads, and its interval never touches the deterministic rule's.",
- F1:'Now flag-everything scores 0.44, level with line-grep. A detector that flags every line looks respectable. This is why F1 is not the headline.',
- P:"The deterministic rule has the highest precision at 0.80. The CI gate's acceptance bar is set on this metric.",
- R:'The judges catch far more. The deterministic rule finds fewer than half of all omissions, because it is blind to two of three classes.',
- FPR:"Lower is better. The rule's 0.043 against the mid-tier judge's 0.113 is the basis for shipping it. Line-grep is marginally lower, but misses 70% of omissions."};
-const db=$('#detbars');
-db.innerHTML=D.map(d=>`<span class="lab">${d.name}<small>${d.id}</small></span><span class="trk"><span class="bar ${d.k==='ours'?'ours':d.k==='base'?'base':''}"></span><span class="ci"></span></span><span class="val"></span>`).join('');
-const rows=[...db.querySelectorAll('.trk')],vals=[...db.querySelectorAll('.val')],labs=[...db.querySelectorAll('.lab')];
-function showMet(m,flash){D.forEach((d,i)=>{const v=d[m];rows[i].querySelector('.bar').style.width=v*100+'%';
- const ci=rows[i].querySelector('.ci');
- if(m==='MCC'&&d.hi>d.lo){ci.style.left=d.lo*100+'%';ci.style.width=(d.hi-d.lo)*100+'%';ci.style.opacity=1;ci.title=`95% CI [${d.lo.toFixed(3)}, ${d.hi.toFixed(3)}]`}else{ci.style.opacity=0;ci.removeAttribute('title')}
- vals[i].textContent=(m==='MCC'||m==='FPR')?v.toFixed(3):v.toFixed(2)});
- $('#detnote').textContent=NOTES[m];
- if(flash&&m==='F1'){[labs[1],rows[1],vals[1]].forEach(el=>{el.classList.remove('row-flash');void el.offsetWidth;el.classList.add('row-flash')})}}
-seg('metseg',d=>showMet(d.m,true));showMet('MCC');
-$('#dettable').innerHTML='<table class="data"><thead><tr><th>Detector</th><th>P</th><th>R</th><th>F1</th><th>MCC</th><th>MCC 95% CI</th><th>FPR</th></tr></thead><tbody>'+D.map(d=>`<tr><td>${d.id} ${d.name}</td><td>${d.P.toFixed(2)}</td><td>${d.R.toFixed(2)}</td><td>${d.F1.toFixed(2)}</td><td>${d.MCC.toFixed(3)}</td><td>[${d.lo.toFixed(3)}, ${d.hi.toFixed(3)}]</td><td>${d.FPR.toFixed(3)}</td></tr>`).join('')+'</tbody></table>';
-
-/* forest plots */
-function forest(el,data,span){const x=v=>(v+span)/(2*span)*100;
- el.innerHTML=data.map(f=>{const tie=f.lo<=0&&f.hi>=0,cls=tie?'':f.v>0?'pos':'neg';
-  return `<span>${f.n}</span><span class="trk ${cls}"><span class="zero"></span><span class="ci" style="left:${x(f.lo)}%;width:${x(f.hi)-x(f.lo)}%"></span><span class="pt" style="left:${x(f.v)}%"></span></span><span class="val"><b>${sgn(f.v)}</b> [${sgn(f.lo)}, ${sgn(f.hi)}]${tie?' tie':''}</span>`}).join('')}
-forest($('#forest'),[{n:'vs line-grep',v:.128,lo:.103,hi:.156},{n:'vs judge, gpt-oss-120b',v:.111,lo:.055,hi:.164},{n:'vs judge, mistral-medium-3',v:-.202,lo:-.252,hi:-.150}],.3);
-forest($('#forest7'),[{n:'Compound vs judge',v:-.408,lo:-.465,hi:-.347},{n:'Split vs judge',v:-.259,lo:-.316,hi:-.203},{n:'Compound vs rule',v:-.206,lo:-.262,hi:-.144},{n:'Split vs rule',v:-.057,lo:-.117,hi:.003}],.5);
-
-/* heat */
-const H=[['Line-grep',.65,0,0],['Judge, gpt-oss-120b',.98,.68,.99],['Judge, mistral-medium-3',.84,.21,.87],['Deterministic rule',.96,0,0]];
-const cell=v=>v===0?'<td class="zero">0.00</td>':`<td style="background:color-mix(in srgb,var(--pencil) ${Math.round(8+v*82)}%,var(--sheet));color:${v>=.5?'var(--sheet)':'var(--ink)'}">${v.toFixed(2)}</td>`;
-$('#heat').innerHTML='<thead><tr><th></th><th>Absent <small>n=281</small></th><th>Unwired <small>n=19</small></th><th>Stub <small>n=309</small></th></tr></thead><tbody>'+H.map(r=>`<tr><th scope="row">${r[0]}</th>${cell(r[1])}${cell(r[2])}${cell(r[3])}</tr>`).join('')+'</tbody>';
-
-function simple(el,items,max,ref){el.innerHTML=items.map(it=>`<span class="lab">${it.n}${it.s?`<small>${it.s}</small>`:''}</span><span class="trk"><span class="bar ${it.c||''}" style="width:${it.v/max*100}%"></span>${ref!=null?`<span class="ref" style="left:${ref/max*100}%"></span>`:''}</span><span class="val">${it.t}</span>`).join('')}
-simple($('#gonebars'),[{n:'P2',s:'deleted',v:.0868,t:'0.087',c:'base'},{n:'P3',s:'deleted',v:.2013,t:'0.201',c:'base'},{n:'Line-grep',s:'baseline',v:.371,t:'0.371'},{n:'Deterministic rule',s:'P1, kept',v:.499,t:'0.499',c:'ours'}],.5,.371);
-simple($('#fprbars'),[{n:'Synthetic',v:.043,t:'0.043',c:'ours'},{n:'Real',v:.062,t:'0.062',c:'ours'}],.1);
-simple($('#extbars'),[{n:'All',s:'symbol only',v:.066,t:'0.066',c:'ours'},{n:'All',s:'path qualified',v:.004,t:'0.004',c:'base'},{n:'Production',s:'symbol only',v:.220,t:'0.220',c:'ours'},{n:'Production',s:'path qualified',v:.008,t:'0.008',c:'base'},{n:'Test paths',s:'symbol only',v:.024,t:'0.024',c:'ours'},{n:'Test paths',s:'path qualified',v:.002,t:'0.002',c:'base'}],1,.9);
-
-/* extraction stepper */
-const C=[
- {P:.802,R:.445,F1:.572,MCC:.499,note:'Requirements computed from the gold patch. This is the perfect-extraction oracle behind every earlier number, so +0.499 is an upper bound.'},
- {P:.923,R:.020,F1:.039,MCC:.006,note:'Symbols come from the extractor, with oracle paths substituted where the symbol matched. Precision recovers, recall collapses to 0.020. No signal.'},
- {P:.046,R:.062,F1:.053,MCC:-.935,cm:[38,791,571,7],note:'The literal pipeline, extracted paths used as-is. 791 false alarms against 38 real catches. Strongly anti-correlated with the truth.'}];
-$('#taxstats').innerHTML=['Precision','Recall','F1'].map(n=>`<div><span>${n}</span><span class="trk"><span class="fill"></span></span><b></b></div>`).join('');
-function showCond(i){const c=C[i],mk=$('#mccmk'),pct=(c.MCC+1)/2*100;
- mk.style.left=pct+'%';mk.className='mk '+(c.MCC<0?'neg':c.MCC>.1?'pos':'');
- const b=$('#mccv');b.textContent='MCC '+sgn(c.MCC);
- b.style.transform=pct<14?'translateX(calc(50% - .9rem))':pct>86?'translateX(calc(-50% + .9rem))':'none';
- $$('#taxstats > div').forEach((s,j)=>{const v=[c.P,c.R,c.F1][j];s.querySelector('.fill').style.width=v*100+'%';s.querySelector('b').textContent=v.toFixed(3)});
- $('#taxcm').innerHTML=c.cm?`<div class="cm"><div>True positives<b>${c.cm[0]}</b></div><div class="bad">False positives<b>${c.cm[1]}</b></div><div class="bad">Missed<b>${c.cm[2]}</b></div><div>True negatives<b>${c.cm[3]}</b></div></div>`:'';
- $('#condnote').textContent=c.note}
-seg('condseg',d=>showCond(+d.c));showCond(0);
-
-/* finding 7: reliability */
-const REL={
- single:{name:'One compound question',b:[[.044,.019,309],[.148,.013,75],[.253,.081,37],[.353,.147,34],[.445,.085,47],[.556,.118,93],[.653,.068,190],[.751,.057,418],[.838,.120,366],[.970,.810,615]]},
- split:{name:'Three split questions',b:[[.059,.021,187],[.153,.006,167],[.248,.025,118],[.345,.012,167],[.445,.033,150],[.547,.033,180],[.644,.060,166],[.745,.128,219],[.848,.314,293],[.945,.853,537]]}};
-(function(){
- const el=$('#rel');
- function draw(){
-  const W=Math.max(300,Math.round(el.clientWidth||600)),small=W<520,H=small?Math.round(W*.95):400;
-  const L=small?44:52,R=12,T=14,B=46,pw=W-L-R,ph=H-T-B;
-  const px=v=>L+v*pw,py=v=>T+(1-v)*ph,rad=n=>Math.max(4,Math.sqrt(n)*(small?.45:.62));
-  let g='';
-  for(let i=0;i<=4;i++){const v=i/4,t=v.toFixed(2).replace(/0$/,'');
-   g+=`<line class="g" x1="${L}" x2="${W-R}" y1="${py(v)}" y2="${py(v)}"/><text class="tx" x="${L-8}" y="${py(v)+4}" text-anchor="end">${t}</text><text class="tx" x="${px(v)}" y="${H-B+18}" text-anchor="${i===4?'end':i===0?'start':'middle'}">${t}</text>`}
-  g+=`<line class="diag" x1="${px(0)}" y1="${py(0)}" x2="${px(1)}" y2="${py(1)}"/>`;
-  g+=`<text class="ax" x="${L+pw/2}" y="${H-6}" text-anchor="middle">Jev's mean P(omitted) in the bin</text>`;
-  g+=`<text class="ax" transform="translate(13 ${T+ph/2}) rotate(-90)" text-anchor="middle">Share actually omitted</text>`;
-  const wb=REL.single.b[8],lx=px(.03),ly=py(small?.78:.72);
-  g+=`<line class="lead" x1="${px(.30)}" y1="${ly+8}" x2="${px(wb[0])-rad(wb[2])-3}" y2="${py(wb[1])-rad(wb[2])+2}"/>`;
-  g+=`<text class="ann" x="${lx}" y="${ly-8}"><tspan x="${lx}">Worst bin, compound variant:</tspan><tspan x="${lx}" dy="16">Jev said 0.84, reality was 0.12</tspan></text>`;
-  for(const k of ['single','split']){const s=REL[k];
-   g+=`<polyline class="pl-${k}" points="${s.b.map(b=>px(b[0])+','+py(b[1])).join(' ')}"/>`;
-   s.b.forEach((b,i)=>{g+=`<g class="dot" tabindex="0" data-k="${k}" data-i="${i}" role="img" aria-label="${s.name}: predicted ${b[0].toFixed(3)}, observed ${b[1].toFixed(3)}, n=${b[2]}"><circle class="dt-${k}" cx="${px(b[0])}" cy="${py(b[1])}" r="${rad(b[2])}"/><circle class="hit" cx="${px(b[0])}" cy="${py(b[1])}" r="${rad(b[2])+8}"/></g>`})}
-  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Reliability diagram. Both Jev variants sit far below the diagonal for predicted P(omitted) between 0.1 and 0.9, meaning Jev overstates omission. Only the top bin comes close to the diagonal.">${g}</svg><div class="rtip" id="rtip"></div>`;
- }
- draw();let rw=el.clientWidth;addEventListener('resize',()=>{if(Math.abs(el.clientWidth-rw)>8){rw=el.clientWidth;draw()}});
- function show(e){const tip=$('#rtip'),d=e.target.closest&&e.target.closest('.dot');if(!d){tip.classList.remove('on');return}
-  const s=REL[d.dataset.k],b=s.b[+d.dataset.i],r=el.getBoundingClientRect(),c=d.querySelector('circle').getBoundingClientRect();
-  tip.innerHTML=`<b>${s.name}</b><br>Predicted ${b[0].toFixed(3)}, observed ${b[1].toFixed(3)}<br>${b[2]} requirements`;
-  tip.classList.add('on');const hw=tip.offsetWidth/2;
-  tip.style.left=Math.min(Math.max(c.left+c.width/2-r.left,hw),r.width-hw)+'px';tip.style.top=(c.top-r.top)+'px'}
- el.addEventListener('pointerover',show);el.addEventListener('focusin',show);
- el.addEventListener('pointerleave',()=>$('#rtip').classList.remove('on'));el.addEventListener('focusout',()=>$('#rtip').classList.remove('on'));
- const bins=['0.0–0.1','0.1–0.2','0.2–0.3','0.3–0.4','0.4–0.5','0.5–0.6','0.6–0.7','0.7–0.8','0.8–0.9','0.9–1.0'];
- $('#reltable').innerHTML='<table class="data"><thead><tr><th>P(omitted) bin</th><th>Compound: predicted</th><th>observed</th><th>n</th><th>Split: predicted</th><th>observed</th><th>n</th></tr></thead><tbody>'+bins.map((bn,i)=>{const a=REL.single.b[i],c=REL.split.b[i];return `<tr><td>${bn}</td><td>${a[0].toFixed(3)}</td><td>${a[1].toFixed(3)}</td><td>${a[2]}</td><td>${c[0].toFixed(3)}</td><td>${c[1].toFixed(3)}</td><td>${c[2]}</td></tr>`}).join('')+'</tbody></table><p class="cap">Overall: compound Brier 0.316, ECE 0.390, AUROC 0.910. Split Brier 0.234, ECE 0.323, AUROC 0.936. Mid-tier judge as a 0/1 forecaster: Brier 0.126. Source: results/b7_calibration.txt.</p>';
-})();
-})();
-</script>
+<noscript><style>.look,.panes,.tallyline,.bars,.forest,.heat,.rel,.mcc-axis,.tax-stats,#play .play{display:none}</style></noscript>
+<script src="assets/requirements.js"></script>
+<script src="assets/glass.js"></script>
+<script src="assets/charts.js"></script>
 </body>
 </html>
