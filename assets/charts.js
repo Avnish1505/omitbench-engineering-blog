@@ -143,8 +143,7 @@ $('#heat').innerHTML='<thead><tr><th></th><th>Absent <small>n=281</small></th><t
  const lap=d=>{const a=Math.acos((d*d+r1*r1-r2*r2)/(2*d*r1)),b=Math.acos((d*d+r2*r2-r1*r1)/(2*d*r2));return r1*r1*(a-Math.sin(2*a)/2)+r2*r2*(b-Math.sin(2*b)/2)};
  let lo=r2-r1+.01,hi=r1+r2-.01;for(let i=0;i<50;i++){const m=(lo+hi)/2;lap(m)>AB*unit?lo=m:hi=m}
  const d=lo,cy=r2+6,x1=r1+30,x2=x1+d,w=x2+r2+8,lens0=(x2-r2+x1+r1)/2;
- const g=(id,c)=>`<radialGradient id="${id}" cx=".34" cy=".26" r=".85"><stop offset="0" stop-color="color-mix(in srgb,var(${c}) 45%,#fff)"/><stop offset=".55" stop-color="var(${c})"/><stop offset="1" stop-color="color-mix(in srgb,var(${c}) 88%,#000)"/></radialGradient>`;
- $('#venn').innerHTML=`<svg viewBox="0 0 ${w.toFixed(0)} ${(cy*2+4).toFixed(0)}" role="img" aria-label="Of 609 omissions, the rule alone caught 37, both caught 234, the judge alone caught 277 and neither caught 61."><defs>${g('vy','--yellow')}${g('vc','--cyan')}</defs><g style="isolation:isolate"><circle class="mul" cx="${x2}" cy="${cy}" r="${r2}" fill="url(#vy)"/><circle class="mul" cx="${x1}" cy="${cy}" r="${r1}" fill="url(#vc)"/></g>
+ $('#venn').innerHTML=`<svg viewBox="0 0 ${w.toFixed(0)} ${(cy*2+4).toFixed(0)}" role="img" aria-label="Of 609 omissions, the rule alone caught 37, both caught 234, the judge alone caught 277 and neither caught 61."><g style="isolation:isolate"><circle class="mul" cx="${x2}" cy="${cy}" r="${r2}" fill="var(--yellow)"/><circle class="mul" cx="${x1}" cy="${cy}" r="${r1}" fill="var(--cyan)"/></g>
  <text class="num" x="${lens0}" y="${cy+6}" text-anchor="middle">234</text><text class="nl" x="${lens0}" y="${cy+25}" text-anchor="middle">both</text>
  <text class="num" x="${(x1+r1+x2+r2)/2}" y="${cy+6}" text-anchor="middle">277</text><text class="nl" x="${(x1+r1+x2+r2)/2}" y="${cy+25}" text-anchor="middle">judge</text>
  <text class="num" x="${x1-r1-4}" y="${cy-r1*.8}" text-anchor="middle" style="font-size:22px;fill:var(--ink)">37</text><text class="nl out" x="${x1-r1-4}" y="${cy-r1*.8+16}" text-anchor="middle">rule</text></svg>`;
@@ -168,8 +167,7 @@ function showCond(i){const c=C[i],mk=$('#mccmk'),pct=(c.MCC+1)/2*100;
  $$('#taxstats > div').forEach((s,j)=>{const v=[c.P,c.R,c.F1][j];s.querySelector('.fill').style.width=v*100+'%';s.querySelector('b').textContent=v.toFixed(3)});
  $('#taxcm').innerHTML=c.cm?`<div class="cm"><div>True positives<b>${c.cm[0]}</b></div><div class="bad">False positives<b>${c.cm[1]}</b></div><div class="bad">Missed<b>${c.cm[2]}</b></div><div>True negatives<b>${c.cm[3]}</b></div></div>`:'';
  $('#condnote').textContent=c.note}
-/* the light behind the page turns red when the pipeline does */
-seg('condseg',d=>{showCond(+d.c);window.glassMood&&glassMood(+d.c===2?1:0)});showCond(0);
+seg('condseg',d=>showCond(+d.c));showCond(0);
 
 /* finding 7: reliability */
 const REL={
