@@ -12,11 +12,11 @@
 <meta property="og:title" content="The detector that lost: building OmitBench">
 <meta property="og:description" content="My deterministic detector lost to an LLM judge, and removing one assumption drove it to MCC −0.935. Both numbers are the headline.">
 <meta property="og:url" content="https://avnish1505.github.io/omitbench-engineering-blog/">
-<meta property="og:image" content="https://avnish1505.github.io/omitbench-engineering-blog/assets/og-glass.png">
+<meta property="og:image" content="https://avnish1505.github.io/omitbench-engineering-blog/assets/og-rings.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://avnish1505.github.io/omitbench-engineering-blog/assets/og-glass.png">
+<meta name="twitter:image" content="https://avnish1505.github.io/omitbench-engineering-blog/assets/og-rings.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='12' fill='%2316B9CA'/%3E%3Cpath d='M17.82 10.5A6 6 0 1 0 17.82 13.5' fill='none' stroke='%230A1F26' stroke-width='3'/%3E%3C/svg%3E">
 <link rel="preload" href="assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
 <script>try{var t=localStorage.getItem('ob-theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
@@ -24,7 +24,6 @@
 </head>
 <body>
 <a class="skip" href="#short">Skip to the article</a>
-<canvas id="wall" aria-hidden="true"></canvas>
 
 <header class="topbar">
   <a class="brand" href="#top" aria-label="OmitBench engineering blog, back to top"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17.75 8A8 8 0 1 0 17.75 12" fill="none" stroke="currentColor" stroke-width="4"/></svg>OmitBench</a>
@@ -36,31 +35,25 @@
 </header>
 
 <header class="hero" id="top">
-  <canvas id="lens" aria-hidden="true"></canvas>
   <h1><span>The detector</span> <span>that lost.</span></h1>
-  <button class="grip" type="button" aria-label="Lens. Move it with the arrow keys."></button>
-  <div class="dock">
-    <div>
-      <p class="lede0">My deterministic detector lost to an LLM judge, and removing one convenient assumption drove it below random. Both numbers are the headline.</p>
-      <p class="meta"><b>Avnish Singh</b><span>Updated 23 Sep 2026</span><span id="read-time">15 min read</span></p>
-    </div>
-    <div class="look">
-      <p>Every ring is one of the 2,184 requirements I scored. They all look complete until you move the lens over them.</p>
-      <div class="pick" role="group" aria-label="Look through a detector">
-        <button type="button" data-d="P1" aria-pressed="true">Deterministic rule</button><button type="button" data-d="B5" aria-pressed="false">Judge, mistral</button><button type="button" data-d="B4" aria-pressed="false">Judge, gpt-oss</button><button type="button" data-d="B3" aria-pressed="false">Line-grep</button>
-      </div>
-      <p class="tally0" id="total" aria-live="polite"></p>
-      <p class="key"><span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17.75 8A8 8 0 1 0 17.75 12" fill="none" stroke="currentColor" stroke-width="4"/></svg>Gap: omitted</span><span><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="var(--now,var(--cyan))"/><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="3"/></svg>Filled: detector flagged it</span></p>
-      <p class="under" id="under"></p>
+  <div class="intro">
+    <p class="lede0">My deterministic detector lost to an LLM judge, and removing one convenient assumption drove it below random. Both numbers are the headline.</p>
+    <p class="meta"><b>Avnish Singh</b><span>Updated 23 Sep 2026</span><span id="read-time">15 min read</span></p>
+  </div>
+  <div class="game">
+    <div class="rings" id="rings" aria-hidden="true"></div>
+    <div class="ask" id="ask">
+      <p id="say" aria-live="polite">One of these 60 rings is broken. Can you find it?</p>
+      <button class="btn" type="button" id="show">Show me</button>
+      <div class="seg" id="who" role="group" aria-label="Which detector" hidden><button type="button" data-n="0" aria-pressed="true">My rule</button><button type="button" data-n="1" aria-pressed="false">LLM judge</button></div>
     </div>
   </div>
 </header>
-<div class="mullion" aria-hidden="true"></div>
 
 <main id="prose">
 <div class="slab">
   <section class="sec" id="short" data-kind="Summary" data-short="The short version">
-    <div class="side"><div><p class="kind">Summary</p><h2>The short version</h2><p>Eight questions the project set out to answer, and the answer it actually got. Each pane links to the evidence.</p></div></div>
+    <div class="side"><div><p class="kind">Summary</p><h2>The short version</h2><p>Eight questions the project set out to answer, and the answer it actually got. Each one links to the evidence.</p></div></div>
     <div class="body">
       <ul class="panes" id="checks"></ul>
       <p class="tallyline"><span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17.75 8A8 8 0 1 0 17.75 12" fill="none" stroke="var(--red)" stroke-width="4"/></svg>5 failed</span><span><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="var(--cyan)" stroke-width="4"/></svg>2 passed</span><span><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="var(--yellow)" stroke-width="4"/></svg>1 narrow pass</span></p>
@@ -648,9 +641,8 @@
     <nav aria-label="Elsewhere"><a href="https://github.com/Avnish1505/Omitbench">github.com/Avnish1505/Omitbench</a><a href="https://avnish1505.github.io/">Avnish Singh</a></nav>
   </div>
 </footer>
-<noscript><style>.look,.panes,.tallyline,.bars,.forest,.heat,.rel,.mcc-axis,.tax-stats,#play .play{display:none}</style></noscript>
-<script src="assets/requirements.js"></script>
-<script src="assets/glass.js"></script>
+<noscript><style>.game,.panes,.tallyline,.bars,.forest,.heat,.rel,.mcc-axis,.tax-stats,#play .play{display:none}</style></noscript>
+<script src="assets/rings.js"></script>
 <script src="assets/charts.js"></script>
 </body>
 </html>
