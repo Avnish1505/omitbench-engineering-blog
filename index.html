@@ -38,7 +38,8 @@
   <h1><span>The detector</span> <span>that lost.</span></h1>
   <div class="intro">
     <p class="lede0">My deterministic detector lost to an LLM judge, and removing one convenient assumption drove it below random. Both numbers are the headline.</p>
-    <p class="meta"><b>Avnish Singh</b><span>Updated 23 Sep 2026</span><span id="read-time">15 min read</span></p>
+    <p class="lede0"><strong>January 2027:</strong> most of that loss came from test code. On library code the two are tied. <a href="#split">Read the correction</a>.</p>
+    <p class="meta"><b>Avnish Singh</b><span>Updated 1 Jan 2027</span><span id="read-time">15 min read</span></p>
   </div>
   <div class="game">
     <div class="rings" id="rings" aria-hidden="true"></div>
@@ -53,10 +54,10 @@
 <main id="prose">
 <div class="slab">
   <section class="sec" id="short" data-kind="Summary" data-short="The short version">
-    <div class="side"><div><p class="kind">Summary</p><h2>The short version</h2><p>Eight questions the project set out to answer, and the answer it actually got. Each one links to the evidence.</p></div></div>
+    <div class="side"><div><p class="kind">Summary</p><h2>The short version</h2><p>Nine questions the project set out to answer, and the answer it actually got. Each one links to the evidence.</p></div></div>
     <div class="body">
       <ul class="panes" id="checks"></ul>
-      <p class="tallyline"><span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17.75 8A8 8 0 1 0 17.75 12" fill="none" stroke="var(--red)" stroke-width="4"/></svg>5 failed</span><span><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="var(--cyan)" stroke-width="4"/></svg>2 passed</span><span><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="var(--yellow)" stroke-width="4"/></svg>1 narrow pass</span></p>
+      <p class="tallyline"><span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17.75 8A8 8 0 1 0 17.75 12" fill="none" stroke="var(--red)" stroke-width="4"/></svg>5 failed</span><span><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="var(--cyan)" stroke-width="4"/></svg>2 passed</span><span><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="var(--yellow)" stroke-width="4"/></svg>1 narrow pass</span><span><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="var(--mute)" stroke-width="3" stroke-dasharray="3 3.28"/></svg>1 not answered</span></p>
     </div>
   </section>
 </div>
@@ -100,6 +101,7 @@
     <div class="side"><div><p class="kind">Method</p><h2>What the benchmark contains</h2></div></div>
     <div class="body">
       <p>310 synthetic instances derived from merged commits across eight mature Python repositories: attrs, click, flask, httpx, itsdangerous, jinja, requests and werkzeug. 13,104 records, 2,184 requirements scored per detector, base rate 27.9% omitted.</p>
+      <p class="upd">Added 1 January 2027: a new test function counts as a requirement here, exactly like a new library function. In 254 of the 310 instances, the function the mutation targets is a test. That changes how to read <a href="#split">Finding 1</a> and Finding 7.</p>
 
       <figure class="ill wide">
         <div class="frame">
@@ -276,6 +278,24 @@
       <p><strong>The interval against the mid-tier judge excludes zero.</strong> This is not noise. The deterministic wedge I set out to demonstrate does not exist at the overall level.</p>
       <p>That result sits in the first screen of the repository README, not in a limitations appendix. Burying it would have been trivial: report F1 only, where 0.57 against 0.79 reads as a smaller gap, or report independent intervals and note that they overlap somewhat, or quietly drop the judge for being a paid dependency. Rule two exists to stop exactly that.</p>
       <p>What the deterministic rule does win is false positive rate, 0.043 against 0.113. That matters enormously for deployment and becomes the basis of the shipping decision. It is a different claim from "the deterministic approach is better", and conflating the two would have been dishonest.</p>
+
+      <h3 id="split">Correction: the judge's win comes from test code</h3>
+      <p class="upd">Added 1 January 2027.</p>
+      <p>While preparing the next experiment with Claude's help, I split these results by where each requirement lives. The numbers above are still correct for the whole corpus. What they mean is narrower than I claimed.</p>
+      <div class="fig wide">
+        <div class="fig-h"><h4>MCC, same records, split by location</h4><span class="tag">Exploratory, done after the results were known</span></div>
+        <div class="tw"><table class="data fit">
+          <thead><tr><th>Detector</th><th>All</th><th>Library</th><th>Tests</th></tr></thead>
+          <tbody>
+            <tr><td>Deterministic rule</td><td>0.499</td><td>0.529</td><td>0.493</td></tr>
+            <tr><td>Judge, mistral-medium-3</td><td>0.701</td><td>0.474</td><td>0.756</td></tr>
+            <tr><td>Judge, gpt-oss-120b</td><td>0.388</td><td>0.475</td><td>0.367</td></tr>
+            <tr><td>Line-grep</td><td>0.371</td><td>0.013</td><td>0.420</td></tr>
+          </tbody></table></div>
+        <p class="cap">2,184 records in total: 463 in library code, 121 of them omitted, and 1,721 in test code. Intervals are cluster bootstraps over instances.</p>
+      </div>
+      <p><strong>On library code, my data cannot separate the rule from either judge.</strong> The rule minus the mid-tier judge is +0.055 [−0.098, +0.208] there, an interval that includes zero. In test code it is −0.263 [−0.310, −0.216], and that is where the whole loss comes from. The mid-tier judge is very good at noticing a missing test and much weaker on library code, where its recall drops from 0.91 to 0.57. Most people who read "omission" think of library code, and I had not told them that most of mine were tests.</p>
+      <p>One claim got stronger. The rule's precision on library code is 0.92 [0.786, 1.000], against 0.80 overall, so the decision to ship it in the gate still stands. Every number in this section comes from <a href="https://github.com/Avnish1505/Omitbench/blob/main/scripts/split_by_location.py">one script</a> that reads the committed records and makes no API calls.</p>
     </div>
   </section>
   <section class="sec" id="f2" data-kind="Finding 2" data-short="Blind by construction">
@@ -560,6 +580,7 @@
       </div>
 
       <p><strong>Jev loses to the mid-tier judge in both variants, and the calibration claim is not supported on this task.</strong> All three calibration conditions fail for both variants. The split variant beats the compound one on every measure, which is what TypeSafe's advice against compound questions predicts, but it still ends up statistically tied with the deterministic rule rather than anywhere near the judge.</p>
+      <p class="upd">Added 1 January 2027: this loss has the same cause as the one in <a href="#split">Finding 1</a>. On library code alone, Jev minus the judge is +0.118 [−0.030, +0.243] for the compound variant and −0.019 [−0.192, +0.130] for the split one. Both intervals include zero, so Jev loses on this corpus, not on library code. I have not re-checked its calibration by location.</p>
 
       <div class="fig wide">
         <div class="fig-h"><h4>Reliability: what Jev says against what happened</h4><span class="tag">On the diagonal means calibrated</span></div>
@@ -583,12 +604,42 @@
       </ul>
     </div>
   </section>
+  <section class="sec" id="f8" data-kind="Finding 8" data-short="No room for a skill">
+    <div class="side"><div><p class="kind">Finding 8</p><h2>The plain model left nothing to improve</h2></div></div>
+    <div class="body">
+      <p class="upd">Added 1 January 2027.</p>
+      <p>People now publish "verify completion" skills that tell a coding agent to check its work before saying it is done. I wanted to know if they catch more unfinished work than four plain sentences of instruction. I never got to test them.</p>
+      <p>I planted one gap in each of 20 real commits from the same eight libraries: a function deleted, emptied, or never called. This time every gap was in library code. Ten more commits were left alone. The agent was Claude Haiku 5.5 inside Claude Code. It could read the whole project but could not edit files or run tests. The rules, including when to stop, were pushed to GitHub before each round.</p>
+      <div class="fig wide">
+        <div class="fig-h"><h4>The plain model, with no skill</h4><span class="tag">50 runs, about 10 cents in total</span></div>
+        <div class="tw"><table class="data fit">
+          <thead><tr><th>Round and what changed</th><th>Right</th><th>Gaps caught</th><th>My guess</th></tr></thead>
+          <tbody>
+            <tr><td>1. Prompt names the functions to check</td><td>10 of 10</td><td>6 of 6</td><td>none</td></tr>
+            <tr><td>2. No list of functions</td><td>10 of 10</td><td>6 of 6</td><td>8 of 10</td></tr>
+            <tr><td>3. Traces of my planting removed, all 30 cases</td><td>28 of 30</td><td>19 of 20</td><td>none</td></tr>
+          </tbody></table></div>
+        <p class="cap">Rounds 1 and 2 used the same 10 cases, 6 of them with a planted gap. 19 of 20 has a 95% interval of about 75% to 99.9%.</p>
+      </div>
+      <p><strong>A skill cannot beat a baseline that has almost nothing left to miss.</strong> With 30 cases, a skill would need at least 6 wins and no losses to show a real difference. The plain model got only 2 wrong, so the experiment stopped by its own rule. The skills were never run, and this says nothing about whether they are good.</p>
+      <h3>Both wrong answers were more interesting than the right ones</h3>
+      <ul class="notes">
+        <li><strong>It found a real gap in Click.</strong> I had marked one real commit as complete. The agent said <code>Choice.shell_complete</code> still used the old form of a value that the rest of the change had replaced. It was right, and Click fixed it 16 months later. The model may have seen that fix in training. I kept the label, so it still counts as wrong.</li>
+        <li><strong>It found a bug in my test.</strong> My code took jinja's library file <code>tests.py</code> for a test file and left its changes out. The agent reported that gap and missed the one I had planted.</li>
+      </ul>
+      <p>I also guessed that the list of functions was what made round 1 easy. Removing it changed nothing, so that guess was wrong.</p>
+      <p>This is a small test: planted gaps, one model, one run per case, famous libraries the model may remember, and a prompt that says what "finished" means. Claude helped design it and check the answers, and Claude was the model tested. It does not contradict the false-success studies above, where agents judged work they had really failed at. Full write-up: <a href="https://github.com/Avnish1505/Omitbench/blob/main/verifier_pilot/RESULTS.md">results, rules and answers</a>.</p>
+    </div>
+  </section>
 </div>
 <div class="slab">
   <section class="sec" id="open" data-kind="Limits" data-short="What's still open">
     <div class="side"><div><p class="kind">Limits</p><h2>What's still open</h2></div></div>
     <div class="body">
       <ul class="open">
+        <li><strong>Most of the corpus is test code.</strong> Only 78 of 310 instances contain a library requirement. A library-only corpus, large enough to separate the rule from the judges, is the most useful next step.</li>
+        <li><strong>Some deletions leave a stray decorator behind.</strong> When the deleted function had a decorator, it stays in the file, attached to whatever comes next. Finding 8 uses stricter planting that avoids this. The original corpus has not been rebuilt.</li>
+        <li><strong>Planted gaps may be too easy.</strong> Finding 8 suggests a cheap agent with access to the project catches most of them. The gaps worth studying are the ones real agents leave, and the eight real runs in Finding 4 contained none.</li>
         <li><strong>Unwired remains underpowered</strong> at n=19 against a target of 100. Documented as directional rather than conclusive. It does not block the gate, whose criterion is overall precision, but it is not resolved.</li>
         <li><strong>The extraction tax is measured only on synthetic data.</strong> With eight real instances and zero positives, the real corpus could not support the same analysis.</li>
         <li><strong>The precision margin is thin</strong> and its interval straddles the threshold. A modest corpus change could flip it. The gate is designed to suspend itself if that happens.</li>
@@ -604,6 +655,8 @@
       <div class="lessons-list">
         <p><strong>Write the falsification condition before the code.</strong>Every task here had one except the final packaging task, and that was the only one where I found myself uncertain what would count as failure.</p>
         <p><strong>Pick the headline metric before seeing any numbers.</strong>Had I chosen afterwards, an F1 of 0.44 for a baseline that flags everything would have made a much more comfortable table.</p>
+        <p><strong>Ask what your headline number is made of.</strong>I reported one average for months before splitting it into test code and library code. The split took minutes and changed the conclusion.</p>
+        <p><strong>Run the plain model first.</strong>If it already passes your test, the test cannot show that your tool helps. Finding that out cost 10 cents.</p>
         <p><strong>Match your interval structure to your data's dependence structure.</strong>Getting this wrong does not produce a wrong point estimate. It produces intervals that lie, invisibly.</p>
         <p><strong>Build the ablation that could destroy your result.</strong>Finding 5 exists because I asked what my own benchmark assumed. It returned the most negative number in the project and the most useful one.</p>
         <p><strong>Pin the interpreter, not just the dependencies.</strong>A stdlib-only project still changed its own corpus when Python moved from 3.12 to 3.14. The full-corpus alignment check caught it. A 20-instance spot check would not have.</p>

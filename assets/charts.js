@@ -21,17 +21,18 @@ $('#read-time').textContent=Math.max(1,Math.round(words/230))+' min read';
 
 /* short version as status checks */
 const CK=[
- ['fail','#f1','Does a deterministic detector beat LLM judges?','No, not overall','Paired ΔMCC vs mid-tier judge −0.202 [−0.252, −0.150]'],
+ ['fail','#f1','Does a deterministic detector beat LLM judges?','No, not overall','Paired ΔMCC vs mid-tier judge −0.202 [−0.252, −0.150]. On library code alone, a tie'],
  ['pass','#f1','Does it beat naive grep and a reasoning judge?','Yes','+0.128 [+0.103, +0.156] and +0.111 [+0.055, +0.164]'],
  ['fail','#f2','Does it generalise past missing symbols?','No','0.00 recall on unwired and stubbed code, by construction'],
  ['pass','#f4','Do false positive rates transfer to real repos?','Roughly','Real 0.062 against synthetic 0.043'],
  ['fail','#f5','Can requirements be extracted from issue text?','No','F1 0.066 overall, 0.220 on production symbols'],
  ['fail','#f5','What does that cost detection?','Everything','MCC +0.499 falls to −0.935'],
  ['warn','#ship','Is it deployable?','Narrowly','FPR 0.043, p95 26.5ms, verified live on GitHub'],
- ['fail','#f7','Can a model sold as calibrated replace the judge?','No','ΔMCC vs mid-tier judge −0.259 [−0.316, −0.203], ECE 0.323']];
+ ['fail','#f7','Can a model sold as calibrated replace the judge?','No','ΔMCC vs mid-tier judge −0.259 [−0.316, −0.203], ECE 0.323. On library code alone, a tie'],
+ ['none','#f8','Do "verify completion" skills help?','Not tested','The plain model already caught 19 of 20 planted gaps']];
 /* a ring with a gap failed, a whole ring passed, a thin one only just passed */
-const ICON={fail:`<path d="${GAPD}" fill="none" stroke="currentColor" stroke-width="4"/>`,pass:'<circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="4"/>',warn:'<circle cx="10" cy="10" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/>'};
-const LABEL={fail:'Failed',pass:'Passed',warn:'Narrow pass'};
+const ICON={fail:`<path d="${GAPD}" fill="none" stroke="currentColor" stroke-width="4"/>`,pass:'<circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="4"/>',warn:'<circle cx="10" cy="10" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/>',none:'<circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="3 3.28"/>'};
+const LABEL={fail:'Failed',pass:'Passed',warn:'Narrow pass',none:'Not answered'};
 $('#checks').innerHTML=CK.map(([k,h,q,v,e])=>`<li class="${k}"><a href="${h}"><svg viewBox="0 0 20 20" role="img" aria-label="${LABEL[k]}">${ICON[k]}</svg><span class="q">${q}</span><span class="v">${v}</span><span class="ev">${e}</span></a></li>`).join('');
 
 /* current section, contents */

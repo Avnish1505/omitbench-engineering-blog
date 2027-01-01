@@ -4,6 +4,8 @@
 
 *How I built a benchmark for silent omissions in AI-agent code patches, watched my deterministic detector lose to an LLM judge, measured a −0.935 MCC collapse when I removed one convenient assumption, and shipped the whole thing as a CI gate anyway.*
 
+> **Correction, 1 January 2027:** most of that loss came from test code. On library code the rule and the judge are tied. See [Result 1](#correction-the-judges-win-comes-from-test-code).
+
 ---
 
 ## The failure mode nobody's CI catches
@@ -29,6 +31,8 @@ I built OmitBench to answer that. The answer turned out to be *no, not overall* 
 A labelled benchmark plus a detector suite for **silent omissions**: requirements named in a task specification that never land in the resulting patch.
 
 **Corpus.** 310 synthetic instances derived from 8 mature Python repositories — attrs, click, flask, httpx, itsdangerous, jinja, requests, werkzeug. 13,104 records, 2,184 requirements scored per detector, base rate **27.9% OMITTED**.
+
+*Added 1 January 2027:* a new test function counts as a requirement here, exactly like a new library function. In 254 of the 310 instances, the function the mutation targets is a test. That changes how to read Result 1 and Result 7.
 
 **The mutation pipeline.** Each instance starts from a real merged commit. Requirements are derived from the gold patch via AST diffing (`new_symbols(patch_before, patch_after)` → a flat list of `(path, symbol)` pairs). Then a mutation removes one requirement from the patch in one of three ways:
 
@@ -83,7 +87,6 @@ A week-2 snapshot, never edited. Every later claim is a delta from it. At the en
 
 ## Result 1: the headline that didn't flatter me
 
-![Detector MCC comparison with cluster-bootstrap confidence intervals](assets/01-detector-mcc.png)
 
 | Detector | P | R | F1 | MCC | MCC 95% CI | FPR |
 |---|---|---|---|---|---|---|
@@ -106,11 +109,30 @@ This result sits in the first screen of the README, not in a limitations appendi
 
 **What P1 *does* win on is false-positive rate: 0.043 vs B5's 0.113.** That turns out to matter enormously for deployment, and it becomes the entire basis for the shipping decision later. But it is a different claim from "the deterministic approach is better," and conflating the two would have been dishonest.
 
+### Correction: the judge's win comes from test code
+
+*Added 1 January 2027.*
+
+While preparing the next experiment with Claude's help, I split these results by where each requirement lives. The numbers above are still correct for the whole corpus. What they mean is narrower than I claimed.
+
+| MCC, split by location | Everything | Library code | Test code |
+|---|---|---|---|
+| Deterministic rule (P1) | 0.499 | 0.529 | 0.493 |
+| Mid-tier judge (B5) | 0.701 | 0.474 | 0.756 |
+| LLM judge (B4) | 0.388 | 0.475 | 0.367 |
+| Line-grep (B3) | 0.371 | 0.013 | 0.420 |
+| P1 minus B5 | −0.202 [−0.253, −0.147] | +0.055 [−0.098, +0.208] | −0.263 [−0.310, −0.216] |
+
+2,184 records in total: 463 in library code, 121 of them omitted, and 1,721 in test code. This split was done after the results were known, so it is exploratory. The first interval differs from the one above in the third decimal because the bootstrap was run again.
+
+**On library code, my data cannot separate the rule from either judge.** The mid-tier judge is very good at noticing a missing test and much weaker on library code, where its recall drops from 0.91 to 0.57. Most people who read "omission" think of library code, and I had not told them that most of mine were tests.
+
+One claim got stronger. The rule's precision on library code is 0.92 [0.786, 1.000], against 0.80 overall, so the decision to ship it in the gate still stands. Every number here comes from [`scripts/split_by_location.py`](https://github.com/Avnish1505/Omitbench/blob/main/scripts/split_by_location.py), which makes no API calls.
+
 ---
 
 ## Result 2: where the detector is blind by construction
 
-![Recall by omission class](assets/02-recall-by-class.png)
 
 | Detector | ABSENT (n=281) | UNWIRED (n=19) | STUB (n=309) |
 |---|---|---|---|
@@ -174,7 +196,6 @@ I also added a falsification condition that was missing from the original task s
 
 ### Extraction quality
 
-![Extraction F1 against oracle requirements](assets/04-extraction-quality.png)
 
 | Subset | Symbol-only F1 | Path-qualified F1 |
 |---|---|---|
@@ -190,7 +211,6 @@ This aligns with two decades of requirements-traceability research, which consis
 
 ### Detection under extracted requirements
 
-![The extraction tax](assets/03-extraction-tax.png)
 
 | Condition | P | R | F1 | MCC |
 |---|---|---|---|---|
@@ -295,6 +315,8 @@ This corpus is a good place to check that claim, because every requirement has a
 
 **Jev loses to the mid-tier judge in both variants, and the calibration claim is not supported on this task.** All three calibration conditions fail for both variants. The split variant beats the compound one on every measure, which is what TypeSafe's advice against compound questions predicts, but it only ties the deterministic rule.
 
+*Added 1 January 2027:* this loss has the same cause as the one in Result 1. On library code alone, Jev minus the judge is +0.118 [−0.030, +0.243] for the compound variant and −0.019 [−0.192, +0.130] for the split one. Both intervals include zero, so Jev loses on this corpus, not on library code. I have not re-checked its calibration by location.
+
 The failure has a clear shape: almost every reliability bin sits far below the diagonal, so Jev says "probably omitted" about code that is implemented. In the compound variant, 366 requirements landed in the bin where Jev's average P(omitted) was 0.84, and 12% of them were actually omitted. That is the worst gap, 0.72.
 
 The order is mostly right, though. As scores, Jev's outputs separate omitted from implemented requirements well (AUROC 0.910 and 0.936). That is not directly comparable with a hard-label judge, whose AUROC collapses to one operating point, but it does say the problem is where the probabilities sit, not how they are ranked. A threshold picked after looking would score much better, and that is exactly the move the pre-registration rules out. A recalibrated Jev, fitted on held-out data and reported under a new detector name, is future work, not a rescue for this result.
@@ -312,8 +334,40 @@ Sources: `results/b7_analyze.txt`, `results/b7_calibration.txt`, `results/calibr
 
 ---
 
+## Result 8: the plain model left nothing to improve
+
+*Added 1 January 2027.*
+
+People now publish "verify completion" skills that tell a coding agent to check its work before saying it is done. I wanted to know if they catch more unfinished work than four plain sentences of instruction. I never got to test them.
+
+I planted one gap in each of 20 real commits from the same eight libraries: a function deleted, emptied, or never called. This time every gap was in library code. Ten more commits were left alone. The agent was Claude Haiku 5.5 inside Claude Code. It could read the whole project but could not edit files or run tests. The rules, including when to stop, were pushed to GitHub before each round.
+
+| Round and what changed | Right | Gaps caught | I predicted |
+|---|---|---|---|
+| 1. Prompt names the functions to check | 10 of 10 | 6 of 6 | nothing written down |
+| 2. No list of functions | 10 of 10 | 6 of 6 | 8 of 10 |
+| 3. Traces of my planting removed, all 30 cases | 28 of 30 | 19 of 20 | no prediction |
+
+Rounds 1 and 2 used the same 10 cases, 6 of them with a planted gap. 19 of 20 has a 95% interval of about 75% to 99.9%. All 50 runs cost about 10 cents.
+
+**A skill cannot beat a baseline that has almost nothing left to miss.** With 30 cases, a skill would need at least 6 wins and no losses to show a real difference. The plain model got only 2 wrong, so the experiment stopped by its own rule. The skills were never run, and this says nothing about whether they are good.
+
+Both wrong answers were more interesting than the right ones:
+
+- **It found a real gap in Click.** I had marked one real commit as complete. The agent said `Choice.shell_complete` still used the old form of a value that the rest of the change had replaced. It was right, and Click fixed it 16 months later. The model may have seen that fix in training. I kept the label, so it still counts as wrong.
+- **It found a bug in my test.** My code took jinja's library file `tests.py` for a test file and left its changes out. The agent reported that gap and missed the one I had planted.
+
+I also guessed that the list of functions was what made round 1 easy. Removing it changed nothing, so that guess was wrong.
+
+This is a small test: planted gaps, one model, one run per case, famous libraries the model may remember, and a prompt that says what "finished" means. Claude helped design it and check the answers, and Claude was the model tested. It does not contradict the false-success studies above, where agents judged work they had really failed at. Full write-up: [results, rules and answers](https://github.com/Avnish1505/Omitbench/blob/main/verifier_pilot/RESULTS.md).
+
+---
+
 ## What's still open, stated plainly
 
+- **Most of the corpus is test code.** Only 78 of 310 instances contain a library requirement. A library-only corpus, large enough to separate the rule from the judges, is the most useful next step.
+- **Some deletions leave a stray decorator behind.** When the deleted function had a decorator, it stays in the file, attached to whatever comes next. Result 8 uses stricter planting that avoids this. The original corpus has not been rebuilt.
+- **Planted gaps may be too easy.** Result 8 suggests a cheap agent with access to the project catches most of them. The gaps worth studying are the ones real agents leave, and the eight real runs in Result 4 contained none.
 - **UNWIRED remains underpowered.** n=19 against a target of n≥100. The README calls it directional, not conclusive. It does not block the gate — whose acceptance criterion is overall precision — but it is not resolved.
 - **The extraction tax is measured only on synthetic data.** With n=8 and zero positives, the real corpus could not support the same analysis. Whether the tax is larger or smaller on real issue text is genuinely unknown.
 - **The 0.80 precision margin is thin and the CI straddles it.** A modest corpus change could flip it. The gate is designed to suspend itself if that happens, but a bar you clear by 0.0018 is a bar you should expect to renegotiate.
@@ -333,6 +387,10 @@ Sources: `results/b7_analyze.txt`, `results/b7_calibration.txt`, `results/calibr
 
 **Build the ablation that could destroy your result.** T5 exists because I asked what my benchmark assumed. It returned the most negative number in the project and the most useful one. If you can't think of an assumption whose removal would hurt, you haven't looked hard enough.
 
+**Ask what your headline number is made of.** I reported one average for months before splitting it into test code and library code. The split took minutes and changed the conclusion.
+
+**Run the plain model first.** If it already passes your test, the test cannot show that your tool helps. Finding that out cost 10 cents.
+
 **When you fix a bug that helps your numbers, publish the sequence.** Not just the justification — the order of operations. Reviewers can evaluate a justification. Only you know the sequence, so only you can disclose it.
 
 **Pin the interpreter, not just the dependencies.** A stdlib-only project still changed its own corpus when Python moved from 3.12 to 3.14. The full-corpus alignment check caught it. A 20-instance spot check would not have.
@@ -345,14 +403,15 @@ Sources: `results/b7_analyze.txt`, `results/b7_calibration.txt`, `results/calibr
 
 | Question | Answer | Evidence |
 |---|---|---|
-| Does a deterministic detector beat LLM judges? | **No, not overall** | Paired ΔMCC vs B5: −0.202 [−0.252, −0.150] |
+| Does a deterministic detector beat LLM judges? | **No, not overall** | Paired ΔMCC vs B5: −0.202 [−0.252, −0.150]. On library code alone, a tie |
 | Does it beat naive grep and a reasoning judge? | **Yes** | +0.128 [+0.103, +0.156]; +0.111 [+0.055, +0.164] |
 | Does it generalize past ABSENT omissions? | **No** | 0.00 recall on UNWIRED and STUB, by construction |
 | Do FP rates transfer to real repos? | **Yes, roughly** | Real 0.062 vs synthetic 0.043 |
 | Can requirements be extracted from issue text alone? | **No** | F1 0.066 overall, 0.220 on production symbols |
 | What does that cost detection? | **Everything** | MCC +0.499 → −0.935, paired Δ +1.434 |
 | Is it deployable? | **Yes, narrowly scoped** | FPR 0.043, p95 26.5ms, verified live on GitHub |
-| Can a model sold as calibrated replace the judge? | **No** | ΔMCC vs B5 −0.259 [−0.316, −0.203]; ECE 0.323 |
+| Can a model sold as calibrated replace the judge? | **No** | ΔMCC vs B5 −0.259 [−0.316, −0.203]; ECE 0.323. On library code alone, a tie |
+| Do "verify completion" skills help? | **Not tested** | The plain model already caught 19 of 20 planted gaps |
 
 ---
 
